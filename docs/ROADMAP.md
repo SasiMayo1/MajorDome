@@ -141,11 +141,13 @@ Ambiente di sviluppo (promemoria):
   (`/usr/lib/jvm/java-21-openjdk-amd64`, `/usr/share/maven`), non più in `~/opt`;
   il repository Maven locale era vuoto (primo build riscarica tutto). Ollama non
   è più installato in WSL. Il Maven di Ubuntu non carica le estensioni Sisu del
-  plugin hpi ("Unknown packaging: hpi"), quindi la build ora usa una toolchain
-  locale nel progetto, in `.tools/` (ignorata da git): JDK 21, Maven 3.9.12, il
-  repository Maven e Ollama con i modelli. Comandi: `bash .tools/mvn.sh verify`;
-  Ollama: `.tools/ollama/ollama.exe serve` con `OLLAMA_MODELS=.tools/ollama/models`
-  e `OLLAMA_CONTEXT_LENGTH=16384`
+  plugin hpi ("Unknown packaging: hpi"), quindi l'ambiente di sviluppo è ora un
+  venv isolato in WSL, `~/venvs/majordome`, che contiene Maven 3.9.12 ufficiale,
+  il repository Maven (`m2/`) e Ollama con i modelli (`ollama-models/`); il JDK
+  21 è quello di sistema. `source ~/venvs/majordome/bin/activate` imposta
+  `JAVA_HOME`, `MAVEN_ARGS` (repository locale), `OLLAMA_MODELS`, `OLLAMA_HOST` e
+  `OLLAMA_CONTEXT_LENGTH=16384`. Poi: `mvn verify` nella cartella del progetto,
+  `ollama serve` per il modello locale
 
 ### Fase 1 — MVP per sviluppatori e operatori (2–3 settimane)
 Tool utente:
