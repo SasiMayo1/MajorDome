@@ -68,6 +68,7 @@ Requires JDK 21 and Maven 3.9+.
 ```bash
 mvn verify        # build + tests
 mvn hpi:run       # Jenkins with the plugin at http://localhost:8080/jenkins/
+mvn test -Pbenchmark -Dmajordome.benchmark.model=qwen2.5:3b   # tool-calling benchmark, see docs/BENCHMARK.md
 ```
 
 ## License

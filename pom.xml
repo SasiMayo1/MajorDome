@@ -118,6 +118,33 @@
     </dependency>
   </dependencies>
 
+  <profiles>
+    <profile>
+      <!-- Tool-calling benchmark against a real model: see docs/BENCHMARK.md.
+           mvn test -Pbenchmark -Dmajordome.benchmark.model=qwen2.5:3b -->
+      <id>benchmark</id>
+      <properties>
+        <test>ToolCallingBenchmark</test>
+        <surefire.failIfNoSpecifiedTests>false</surefire.failIfNoSpecifiedTests>
+        <spotbugs.skip>true</spotbugs.skip>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <!-- A turn on a CPU-only model can take minutes: no JenkinsRule timeout; show progress. -->
+              <systemPropertyVariables combine.children="append">
+                <jenkins.test.timeout>0</jenkins.test.timeout>
+              </systemPropertyVariables>
+              <redirectTestOutputToFile>false</redirectTestOutputToFile>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
+
   <repositories>
     <repository>
       <id>repo.jenkins-ci.org</id>

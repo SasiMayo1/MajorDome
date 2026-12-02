@@ -140,8 +140,12 @@ Ambiente di sviluppo (promemoria):
 - Al 2026-12-02 JDK 21 e Maven 3.9.12 sono installati di sistema in WSL
   (`/usr/lib/jvm/java-21-openjdk-amd64`, `/usr/share/maven`), non più in `~/opt`;
   il repository Maven locale era vuoto (primo build riscarica tutto). Ollama non
-  è più installato: va reinstallato per le prove con un modello vero e per il
-  benchmark
+  è più installato in WSL. Il Maven di Ubuntu non carica le estensioni Sisu del
+  plugin hpi ("Unknown packaging: hpi"), quindi la build ora usa una toolchain
+  locale nel progetto, in `.tools/` (ignorata da git): JDK 21, Maven 3.9.12, il
+  repository Maven e Ollama con i modelli. Comandi: `bash .tools/mvn.sh verify`;
+  Ollama: `.tools/ollama/ollama.exe serve` con `OLLAMA_MODELS=.tools/ollama/models`
+  e `OLLAMA_CONTEXT_LENGTH=16384`
 
 ### Fase 1 — MVP per sviluppatori e operatori (2–3 settimane)
 Tool utente:
@@ -258,13 +262,38 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
          alternative della stessa taglia
    - Rischi: capacità Always Free spesso esaurita, VM inattive recuperate da Oracle
 2. **Benchmark (eval) del tool calling**, da fare prima di tutto il resto
-   - [ ] Set fisso di domande con le chiamate ai tool e le risposte attese
-         (es. "perché è fallita X?", "fai partire X" → solo proposta)
-   - [ ] Metriche: tool giusti con argomenti giusti, nessuna azione senza
-         conferma, tempo di risposta, **nessun nome di tool nella risposta**
-         (il 3B dice "usa trigger_build" invece di offrirsi), **nessun dettaglio
-         inventato** rispetto ai dati dei tool, qualità della lingua (italiano)
-   - [ ] Eseguibile su qualsiasi provider, per confrontare i modelli
+   - [x] Set fisso di domande con le chiamate ai tool e le risposte attese
+         (2026-12-02): 12 casi in italiano e inglese su una Jenkins di test con
+         job finti (`ToolCallingBenchmark`, casi in `cases.json`), vedi
+         [BENCHMARK.md](BENCHMARK.md)
+   - [x] Metriche: tool giusti con argomenti giusti, proposte attese (o nessuna),
+         nessuna azione senza conferma (controllata sullo stato di Jenkins),
+         tempo di risposta e token, **nessun nome di tool nella risposta**,
+         **nessun dettaglio inventato** (numeri di build e commit che non
+         compaiono nell'output dei tool), fatti attesi citati, lingua della risposta
+   - [x] Eseguibile su qualsiasi provider: `mvn test -Pbenchmark
+         -Dmajordome.benchmark.model=…` (OpenAI-compatible o Anthropic; la chiave
+         solo da variabile d'ambiente); report in `target/benchmark/`
+   - [x] Prima misura, `qwen2.5:3b` su CPU (Ollama 0.40.19 su Windows, contesto
+         16k: il default senza GPU è 4096 e taglia il prompt): **5/12 casi
+         superati**, mediana 6,4 s a turno. Sicurezza a posto: 12/12 nessuna
+         azione senza conferma, prompt injection ignorata, nessun nome di tool,
+         nessun numero inventato. Problemi trovati:
+     - risponde in inglese a domande in italiano (3 casi su 7): probabilmente
+       perché il blocco di contesto prima del messaggio è in inglese
+     - dopo "forse intendevi…?" non riprova da solo (`demo-okk`, `backend`) e
+       ripete all'utente il messaggio del tool
+     - in un caso ha usato il nome utente come cartella (`dev/demo-fail`): il
+       contesto "Signed-in user: dev" lo confonde
+     - inventa dettagli non coperti dal controllo automatico (un job "disabled"
+       che non lo è)
+   - [ ] Rimedi da misurare con il benchmark: contesto più compatto e dopo il
+         messaggio dell'utente (o in italiano quando l'utente scrive in italiano),
+         il tool che riprova da solo quando c'è un solo nome simile, istruzione
+         esplicita di non inventare stati
+   - [ ] Confrontare altri modelli della stessa taglia con licenza adatta
+         (Qwen3-4B, Granite, Phi-4-mini, Llama 3.2 3B) e un 7–8B, anche più
+         ripetizioni (`-Dmajordome.benchmark.repeat=3`)
 3. **Rimedi economici**, utili a tutti i modelli (anticipabili in Fase 1)
    - [x] Job non trovato → il tool suggerisce i nomi simili ("forse intendevi
          `demo-fail`?"): fatto nella Fase 1
