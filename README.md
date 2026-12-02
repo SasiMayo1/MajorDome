@@ -14,7 +14,7 @@ nodes. It works for regular users and administrators alike, always:
 Chats survive restarts: each user's transcript is saved in `$JENKINS_HOME/majordome/conversations/`.
 The model's own context is not saved, so after a restart it starts fresh. *New conversation* deletes the file.
 
-> Status: early development (phase 1: features for developers and operators). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: early development. Phase 1 (features for developers and operators) is complete; phase 2 (administrators) is next. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Model providers
 
@@ -35,6 +35,7 @@ API keys are stored as *Secret text* credentials.
 | `get_pipeline_stages` | read | users with Overall/Read, when Pipeline is installed: stages and parallel branches with status, timing, failing step and its output |
 | `trigger_build`, `abort_build`, `set_job_enabled` | write (confirmed) | users with Job/Build, Job/Cancel, Job/Configure on that job |
 | `rebuild_build` | write (confirmed) | users with Job/Build: a new build with the parameters of an earlier one (secret and file parameters fall back to defaults) |
+| `restart_pipeline_stage` | write (confirmed) | users with Job/Build, when Declarative Pipeline is installed: restart a completed build from a top-level stage |
 | `get_system_info`, `list_plugins` | read | administrators (Overall/SystemRead) |
 | `set_node_offline` | write (confirmed) | users with Agent/Disconnect |
 
@@ -52,6 +53,13 @@ The chat is available at `/majordome` and as a floating button on every page. Re
 are written on the plugin's own threads, not on Jenkins request threads: a reply keeps going when the
 user moves to another page, the chat picks it up again there, and **Stop** interrupts it.
 
+The interface is in English or Italian, following the Jenkins locale; the model answers in the language
+the user writes in.
+
+Administrators can set a **monthly token budget** per user and prices per million tokens to estimate
+costs. Usage is counted per user and month in `$JENKINS_HOME/majordome/usage.json`; `GET /majordome/usage`
+returns the caller's usage, and every user's for administrators.
+
 Configuration as Code:
 
 ```yaml
@@ -63,6 +71,9 @@ unclassified:
         model: claude-opus-5-5
         effort: medium
     allowBuildLogs: true
+    monthlyTokenBudget: 2000000
+    inputCostPerMillionTokens: 5
+    outputCostPerMillionTokens: 25
 ```
 
 ## Development

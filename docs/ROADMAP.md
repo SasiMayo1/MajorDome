@@ -155,7 +155,8 @@ Ambiente di sviluppo (promemoria):
       `-DforkCount=3` e `ChatTurnsTest` corretto (faceva login con JavaScript e
       HtmlUnit aspettava ~20 s lo stream della chat, a ogni test)
 
-### Fase 1 — MVP per sviluppatori e operatori (2–3 settimane)
+### Fase 1 — MVP per sviluppatori e operatori (2–3 settimane) — completata il 2026-12-02
+Restano aperti solo i punti marcati "da valutare" o rimandati alla Fase 2.
 Tool utente:
 - [x] Lettura (dalla Fase 0): elenco job (`list_jobs`), stato job (`get_job`),
       dettaglio build (`get_build`), coda del log redatta (`get_build_log`), coda
@@ -182,9 +183,13 @@ Tool utente:
       copiati e tornano al default, i parametri che il job non definisce più
       vengono segnalati e scartati, quelli nuovi prendono il default. Serve
       Job/Build
-- [ ] Pipeline: "restart from stage" della Declarative (dipendenza opzionale da
-      `pipeline-model-definition`). Il **replay con script modificato non si
-      farà**: è esecuzione di Groovy arbitrario (vedi Fase 2, Script Console)
+- [x] Pipeline: "restart from stage" della Declarative (2026-12-02),
+      `restart_pipeline_stage`: dipendenza **opzionale** da
+      `pipeline-model-definition`, come `get_pipeline_stages`. Solo build
+      completate e stage di primo livello (se lo stage non c'è, l'errore elenca
+      quelli riavviabili); serve Job/Build. Usa lo script della build originale.
+      Il **replay con script modificato non si farà**: è esecuzione di Groovy
+      arbitrario (vedi Fase 2, Script Console)
 - [x] Caso d'uso guida: **"perché è fallita questa build?"** (log + test +
       changeset + confronto con l'ultima build riuscita): tool `diagnose_build`
       che mette insieme tutto in una chiamata (ultima build riuscita, da quante
