@@ -6,6 +6,7 @@ import edu.umd.cs.findbugs.annotations.CheckForNull;
 import io.jenkins.plugins.majordome.MajorDomeConfiguration;
 import io.jenkins.plugins.majordome.Messages;
 import io.jenkins.plugins.majordome.actions.ActionException;
+import io.jenkins.plugins.majordome.actions.ApprovalStore;
 import io.jenkins.plugins.majordome.actions.PendingAction;
 import io.jenkins.plugins.majordome.actions.PendingActionStore;
 import io.jenkins.plugins.majordome.audit.AuditLog;
@@ -17,6 +18,7 @@ import io.jenkins.plugins.majordome.llm.LlmResponse;
 import io.jenkins.plugins.majordome.llm.ToolCall;
 import io.jenkins.plugins.majordome.llm.ToolResult;
 import io.jenkins.plugins.majordome.llm.ToolSpec;
+import io.jenkins.plugins.majordome.policy.ToolPolicies;
 import io.jenkins.plugins.majordome.tools.AgentTool;
 import io.jenkins.plugins.majordome.tools.JobNotFoundException;
 import io.jenkins.plugins.majordome.tools.ReadTool;
@@ -40,8 +42,8 @@ import org.springframework.security.access.AccessDeniedException;
  *
  * <p>Governance invariant (tested in {@code ChatServiceTest}): inside {@link #chat} a {@link
  * WriteTool} is only ever {@linkplain WriteTool#preview previewed} and turned into a {@link
- * PendingAction}. {@link WriteTool#perform} is called from exactly one place, {@link #confirm},
- * which runs on an explicit human request and re-checks everything as the confirming user.
+ * PendingAction}. {@link WriteTool#perform} is called from exactly one place, {@code execute}, reached
+ * only from {@link #confirm} and {@link #approve}: explicit human requests, re-checked as that human.
  *
  * <p>All methods must be called in the security context of the user who is chatting.
  */
@@ -350,12 +352,21 @@ public final class ChatService {
                 false);
     }
 
-    /** Outcome of a confirmation, shown to the user. */
-    public record Decision(boolean executed, String message) {}
+    /**
+     * Outcome of a confirmation or approval, shown to the user: {@code EXECUTED}, {@code FAILED} or, for a
+     * tool under the four-eyes policy, {@code AWAITING_APPROVAL} (then {@code message} is null).
+     */
+    public record Decision(TranscriptEntry.Status status, @CheckForNull String message) {
+        public boolean executed() {
+            return status == TranscriptEntry.Status.EXECUTED;
+        }
+    }
 
     /**
      * Executes a proposal after the user confirmed it. Re-validates the arguments and permissions as
-     * the confirming user (who must be the user it was proposed to) before performing it.
+     * the confirming user (who must be the user it was proposed to) before performing it. When the
+     * administrator put the tool under the four-eyes policy, the change is not performed: it waits in
+     * {@link ApprovalStore} for {@link #approve} by a second administrator.
      *
      * <p>Does not lock the conversation, so it does not wait for a running turn: taking the proposal
      * from the store is atomic, so it runs at most once, and the outcome reaches the model as a note
@@ -374,41 +385,127 @@ public final class ChatService {
             throw e;
         }
         AgentTool tool = ToolRegistry.availableToCurrentUser().get(action.toolName());
-        String message;
-        boolean executed;
-        try {
-            if (!(tool instanceof WriteTool write)) {
-                throw new ToolException("This action is no longer available to you");
+        if (ToolPolicies.needsSecondApproval(tool)) {
+            String refused = check((WriteTool) tool, action);
+            if (refused == null) {
+                ApprovalStore.get().request(action);
+                ObjectNode detail = Json.object();
+                detail.put("actionId", action.id());
+                detail.put("tool", action.toolName());
+                detail.set("args", action.args());
+                AuditLog.get().append("approval_requested", userId, detail);
+                conv.proposal(actionId).ifPresent(p -> p.resolve(TranscriptEntry.Status.AWAITING_APPROVAL, null));
+                conv.addNote("The user confirmed the proposal \"" + action.preview() + "\". An administrator"
+                        + " requires a second administrator to approve this kind of change: it has NOT been"
+                        + " executed yet, and you will be told the outcome.");
+                ConversationStore.get().save(conv);
+                return new Decision(TranscriptEntry.Status.AWAITING_APPROVAL, null);
             }
-            write.preview(action.args()); // state or permissions may have changed since the proposal
-            message = write.perform(action.args());
-            executed = true;
+            return finish(conv, action, userId, null, false, refused);
+        }
+        Outcome outcome = execute(tool, action);
+        return finish(conv, action, userId, null, outcome.executed(), outcome.message());
+    }
+
+    /**
+     * Approves and executes a change waiting for a second administrator. Runs as the approving
+     * administrator, who must not be the user who asked for it, and re-validates everything as them. The
+     * requester's conversation shows the outcome.
+     */
+    public static Decision approve(String requestId) throws ActionException {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        String approver = currentUserId();
+        ApprovalStore.Request request = ApprovalStore.get().take(requestId, approver);
+        PendingAction action = request.action();
+        Outcome outcome = execute(ToolRegistry.availableToCurrentUser().get(action.toolName()), action);
+        Conversation conv = ConversationStore.get().forUser(action.userId());
+        return finish(conv, action, approver, action.userId(), outcome.executed(), outcome.message());
+    }
+
+    /** Refuses a change waiting for a second administrator. */
+    public static void deny(String requestId) throws ActionException {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        String approver = currentUserId();
+        PendingAction action = ApprovalStore.get().take(requestId, approver).action();
+        ObjectNode detail = Json.object();
+        detail.put("actionId", action.id());
+        detail.put("tool", action.toolName());
+        detail.put("requestedBy", action.userId());
+        AuditLog.get().append("approval_denied", approver, detail);
+        Conversation conv = ConversationStore.get().forUser(action.userId());
+        conv.proposal(requestId).ifPresent(p -> p.resolve(
+                TranscriptEntry.Status.REJECTED, "Not approved by the administrator " + approver));
+        conv.addNote("The administrator " + approver + " did not approve the change \"" + action.preview()
+                + "\". It was not executed.");
+        ConversationStore.get().save(conv);
+    }
+
+    private record Outcome(boolean executed, String message) {}
+
+    /**
+     * Null when {@code write} may still run {@code action} as the current user (the preview re-checks
+     * state and permissions, which may have changed since the proposal); otherwise why not.
+     */
+    @CheckForNull
+    private static String check(WriteTool write, PendingAction action) {
+        try {
+            write.preview(action.args());
+            return null;
         } catch (ToolException e) {
-            message = e.getMessage();
-            executed = false;
+            return e.getMessage();
         } catch (AccessDeniedException e) {
-            message = "Permission denied: " + e.getMessage();
-            executed = false;
+            return "Permission denied: " + e.getMessage();
+        } catch (Exception e) {
+            LOGGER.log(Level.WARNING, "MajorDome action " + action.toolName() + " cannot be checked", e);
+            return "Failed: " + e.getMessage();
+        }
+    }
+
+    /** The only place where {@link WriteTool#perform} is called: after a human decision, as that human. */
+    private static Outcome execute(@CheckForNull AgentTool tool, PendingAction action) {
+        if (!(tool instanceof WriteTool write)) {
+            return new Outcome(false, "This action is no longer available to you");
+        }
+        String refused = check(write, action);
+        if (refused != null) {
+            return new Outcome(false, refused);
+        }
+        try {
+            return new Outcome(true, write.perform(action.args()));
+        } catch (ToolException e) {
+            return new Outcome(false, e.getMessage());
+        } catch (AccessDeniedException e) {
+            return new Outcome(false, "Permission denied: " + e.getMessage());
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "MajorDome action " + action.toolName() + " failed", e);
-            message = "Failed: " + e.getMessage();
-            executed = false;
+            return new Outcome(false, "Failed: " + e.getMessage());
         }
+    }
 
+    /**
+     * Audits the outcome and shows it in the conversation of the user the change was proposed to.
+     * {@code requestedBy} is set when {@code actor} is the approving administrator.
+     */
+    private static Decision finish(Conversation conv, PendingAction action, String actor,
+            @CheckForNull String requestedBy, boolean executed, String message) {
         ObjectNode detail = Json.object();
         detail.put("actionId", action.id());
         detail.put("tool", action.toolName());
         detail.set("args", action.args());
+        if (requestedBy != null) {
+            detail.put("requestedBy", requestedBy);
+        }
         detail.put("result", message);
-        AuditLog.get().append(executed ? "action_executed" : "action_failed", userId, detail);
+        AuditLog.get().append(executed ? "action_executed" : "action_failed", actor, detail);
 
         TranscriptEntry.Status status = executed ? TranscriptEntry.Status.EXECUTED : TranscriptEntry.Status.FAILED;
-        final String finalMessage = message;
-        conv.proposal(actionId).ifPresent(p -> p.resolve(status, finalMessage));
-        conv.addNote("The user confirmed the proposal \"" + action.preview() + "\". "
-                + (executed ? "It was executed: " : "It FAILED: ") + message);
+        conv.proposal(action.id()).ifPresent(p -> p.resolve(status, message));
+        String who = requestedBy == null
+                ? "The user confirmed the proposal \""
+                : "The administrator " + actor + " approved the change \"";
+        conv.addNote(who + action.preview() + "\". " + (executed ? "It was executed: " : "It FAILED: ") + message);
         ConversationStore.get().save(conv);
-        return new Decision(executed, message);
+        return new Decision(status, message);
     }
 
     public static void reject(Conversation conv, String actionId) throws ActionException {

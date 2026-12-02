@@ -17,6 +17,7 @@ public final class TranscriptEntry {
 
     public enum Status {
         PENDING,
+        AWAITING_APPROVAL,
         EXECUTED,
         FAILED,
         REJECTED,
@@ -103,8 +104,8 @@ public final class TranscriptEntry {
     }
 
     /**
-     * An entry saved before a restart. Pending actions live in memory only, so a proposal that was still
-     * waiting for confirmation comes back expired.
+     * An entry saved before a restart. Pending actions and approval requests live in memory only, so a
+     * proposal that was still waiting for confirmation or approval comes back expired.
      */
     static TranscriptEntry fromJson(JsonNode o) {
         Kind kind = Kind.valueOf(o.path("kind").asText());
@@ -117,6 +118,8 @@ public final class TranscriptEntry {
                 kind, text, o.path("actionId").asText(null), o.path("tool").asText(null), status);
         if (status == Status.PENDING) {
             entry.resolve(Status.EXPIRED, "Not confirmed before Jenkins restarted. Ask again if it is still needed.");
+        } else if (status == Status.AWAITING_APPROVAL) {
+            entry.resolve(Status.EXPIRED, "Not approved before Jenkins restarted. Ask again if it is still needed.");
         } else {
             entry.result = o.hasNonNull("result") ? o.path("result").asText() : null;
         }

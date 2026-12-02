@@ -5,7 +5,12 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.ExtensionList;
 import io.jenkins.plugins.majordome.llm.LlmProvider;
+import io.jenkins.plugins.majordome.policy.ToolPolicy;
+import java.util.ArrayList;
+import java.util.List;
 import jenkins.model.GlobalConfiguration;
+import net.sf.json.JSONObject;
+import org.kohsuke.stapler.StaplerRequest2;
 import org.jenkinsci.Symbol;
 import org.kohsuke.stapler.DataBoundSetter;
 
@@ -23,6 +28,7 @@ public class MajorDomeConfiguration extends GlobalConfiguration {
     private long monthlyTokenBudget;
     private double inputCostPerMillionTokens;
     private double outputCostPerMillionTokens;
+    private List<ToolPolicy> toolPolicies = new ArrayList<>();
 
     public MajorDomeConfiguration() {
         load();
@@ -133,6 +139,28 @@ public class MajorDomeConfiguration extends GlobalConfiguration {
     @DataBoundSetter
     public void setOutputCostPerMillionTokens(double outputCostPerMillionTokens) {
         this.outputCostPerMillionTokens = Math.max(0, outputCostPerMillionTokens);
+        save();
+    }
+
+    @Override
+    public boolean configure(StaplerRequest2 req, JSONObject json) throws FormException {
+        // A form with no policy rows sends no "toolPolicies" at all, and the setter would not be called.
+        toolPolicies = new ArrayList<>();
+        return super.configure(req, json);
+    }
+
+    @NonNull
+    public List<ToolPolicy> getToolPolicies() {
+        List<ToolPolicy> policies = toolPolicies;
+        return policies == null ? List.of() : policies;
+    }
+
+    /** Per-tool settings: disabled, or approved by a second administrator. Tools not listed are enabled. */
+    @DataBoundSetter
+    public void setToolPolicies(List<ToolPolicy> toolPolicies) {
+        this.toolPolicies = toolPolicies == null
+                ? new ArrayList<>()
+                : new ArrayList<>(toolPolicies.stream().filter(p -> !p.getTool().isEmpty()).toList());
         save();
     }
 

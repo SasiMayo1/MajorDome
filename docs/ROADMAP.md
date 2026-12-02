@@ -255,8 +255,9 @@ Piattaforma:
       `GET /majordome/usage` dà a ogni utente il proprio consumo e agli admin
       quello di tutti (`?month=AAAA-MM` per i mesi passati); il widget mostra la
       riga "Questo mese: X token su Y · ≈ costo" solo se c'è un budget o un prezzo
-  - [ ] Pagina admin con il consumo di tutti gli utenti (insieme alla pagina
-        dell'audit log, Fase 2), budget diversi per utente o gruppo
+  - [x] Pagina admin con il consumo di tutti gli utenti: fatta nella Fase 2
+        (*Gestisci Jenkins → MajorDome*)
+  - [ ] Da valutare: budget diversi per utente o gruppo
 - [x] Interfaccia in italiano e inglese (2026-12-02): il widget, i messaggi di
       errore del server e le pagine di configurazione seguono la lingua di
       Jenkins (lingua del browser o Locale plugin); il modello risponde comunque
@@ -275,9 +276,32 @@ Piattaforma:
 - [ ] Scrittura: quiet down / annullamento, installazione o
       aggiornamento dei plugin (proposta), modifica della configurazione di un job
       con **diff XML** mostrato nella card di conferma
-- [ ] **Policy per tool** configurabile dall'admin: disabilitato, conferma,
-      oppure "quattro occhi" (l'approvazione deve venire da un secondo admin)
-- [ ] Pagina admin dell'audit log, con verifica della hash chain
+- [x] **Policy per tool** configurabile dall'admin (2026-12-02), in *Gestisci
+      Jenkins → Sistema → MajorDome* o con JCasC (`toolPolicies`). I tool non
+      elencati sono abilitati. Le modalità:
+  - **disabilitato**: il tool non viene mai offerto al modello, per nessuno
+    (admin compresi); anche le proposte già fatte non si possono più confermare;
+  - **conferma**: il default;
+  - **quattro occhi** (solo per i tool di scrittura; su un tool di lettura il
+    form avvisa e non cambia nulla): quando l'utente conferma, la modifica non
+    viene eseguita ma resta in attesa che un **altro** amministratore la approvi
+    (chi l'ha chiesta non può approvarla, nemmeno se è admin). Viene eseguita
+    **come l'admin che approva**, dopo aver ricontrollato i suoi permessi e che sia
+    ancora valida. La card nella chat mostra "in attesa di approvazione" e poi
+    l'esito, che il modello riceve al turno successivo. Le richieste stanno in
+    memoria e scadono dopo 24 ore (proprietà di sistema
+    `…ApprovalStore.ttlHours`) o a un riavvio. Audit: `approval_requested`,
+    `approval_denied`, e `action_executed` / `action_failed` con `requestedBy`
+- [x] Pagina admin (2026-12-02): *Gestisci Jenkins → MajorDome*
+      (`/manage/majordome-admin`, serve Overall/SystemRead per vederla e
+      Overall/Administer per approvare). Contiene:
+  - le modifiche in attesa di approvazione, con Approva ed esegui / Rifiuta; sul
+    riquadro di Gestisci Jenkins c'è un badge con il numero di richieste in attesa;
+  - il consumo di token del mese per utente, con i costi stimati;
+  - le ultime 200 voci dell'audit log, filtrabili per utente, e la **verifica
+    della hash chain** (avviso rosso con la riga da cui la catena si rompe)
+  - [ ] Da valutare: notificare gli admin (email) quando una modifica aspetta,
+        e salvare le richieste in attesa su disco perché sopravvivano a un riavvio
 - [ ] **Mai** esporre la Script Console o Groovy arbitrario come tool
 
 ### Fase 3 — Modelli self-hosted e agenti personali (da decidere)

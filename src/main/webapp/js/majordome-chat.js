@@ -37,6 +37,7 @@
       stopTitle: "Stop writing this reply",
       open: "Open MajorDome, the AI assistant",
       pending: "Waiting for your confirmation",
+      awaiting: "Confirmed. Waiting for a second administrator to approve it (Manage Jenkins → MajorDome)",
       executed: "Executed",
       failed: "Failed",
       rejected: "Rejected",
@@ -65,6 +66,7 @@
       stopTitle: "Interrompi questa risposta",
       open: "Apri MajorDome, l'assistente AI",
       pending: "In attesa della tua conferma",
+      awaiting: "Confermata. In attesa dell’approvazione di un secondo amministratore (Gestisci Jenkins → MajorDome)",
       executed: "Eseguita",
       failed: "Non riuscita",
       rejected: "Rifiutata",
@@ -351,6 +353,7 @@
 
   const STATUS_LABEL = {
     PENDING: t("pending"),
+    AWAITING_APPROVAL: t("awaiting"),
     EXECUTED: t("executed"),
     FAILED: t("failed"),
     REJECTED: t("rejected"),

@@ -11,6 +11,7 @@ import io.jenkins.plugins.majordome.MajorDomeConfiguration;
 import io.jenkins.plugins.majordome.MajorDomePermissions;
 import io.jenkins.plugins.majordome.Messages;
 import io.jenkins.plugins.majordome.actions.ActionException;
+import io.jenkins.plugins.majordome.actions.ApprovalStore;
 import io.jenkins.plugins.majordome.agent.ChatService;
 import io.jenkins.plugins.majordome.agent.Conversation;
 import io.jenkins.plugins.majordome.agent.ConversationStore;
@@ -300,7 +301,7 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
         try {
             ChatService.Decision decision = ChatService.confirm(conversation(), id);
             ObjectNode out = Json.object();
-            out.put("status", decision.executed() ? "EXECUTED" : "FAILED");
+            out.put("status", decision.status().name());
             out.put("message", decision.message());
             write(rsp, HttpServletResponse.SC_OK, out);
         } catch (ActionException e) {
@@ -405,8 +406,13 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
                 o.put("id", e.getActionId());
                 o.put("tool", e.getToolName());
                 TranscriptEntry.Status status = e.getStatus();
+                String result = e.getResult();
+                if (status == TranscriptEntry.Status.AWAITING_APPROVAL && !ApprovalStore.get().isWaiting(e.getActionId())) {
+                    status = TranscriptEntry.Status.EXPIRED; // nobody approved it in time
+                    result = null;
+                }
                 o.put("status", status == null ? null : status.name());
-                o.put("result", e.getResult());
+                o.put("result", result);
             }
         }
         write(rsp, HttpServletResponse.SC_OK, out);

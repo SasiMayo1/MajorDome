@@ -1,6 +1,7 @@
 package io.jenkins.plugins.majordome.tools;
 
 import io.jenkins.plugins.majordome.llm.ToolSpec;
+import io.jenkins.plugins.majordome.policy.ToolPolicies;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -26,6 +27,9 @@ public final class ToolRegistry {
     public static Map<String, AgentTool> availableToCurrentUser() {
         Map<String, AgentTool> tools = new TreeMap<>();
         for (AgentTool tool : AgentTool.all()) {
+            if (ToolPolicies.isDisabled(tool.getName())) {
+                continue; // switched off by an administrator, for everyone
+            }
             try {
                 if (tool.isAvailable()) {
                     AgentTool previous = tools.putIfAbsent(tool.getName(), tool);

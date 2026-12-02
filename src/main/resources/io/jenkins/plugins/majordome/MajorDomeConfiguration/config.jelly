@@ -14,6 +14,9 @@
     <f:entry title="${%monthlyTokenBudget}" field="monthlyTokenBudget">
       <f:number default="0" min="0"/>
     </f:entry>
+    <f:entry title="${%toolPolicies}" description="${%toolPolicies.description}">
+      <f:repeatableProperty field="toolPolicies" add="${%Add a tool policy}" minimum="0"/>
+    </f:entry>
     <f:advanced>
       <f:entry title="${%Max tool steps per message}" field="maxToolIterations">
         <f:number default="10" min="1" max="50"/>

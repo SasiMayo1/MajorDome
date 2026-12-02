@@ -1,0 +1,154 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+  <l:layout title="MajorDome" permission="${app.SYSTEM_READ}" type="one-column">
+    <l:main-panel>
+      <l:app-bar title="MajorDome"/>
+
+      <j:set var="done" value="${request2.getParameter('done')}"/>
+      <j:set var="error" value="${request2.getParameter('error')}"/>
+      <j:choose>
+        <j:when test="${done == 'EXECUTED'}">
+          <div class="jenkins-alert jenkins-alert-success" id="majordome-notice">${%The change was approved and executed.}</div>
+        </j:when>
+        <j:when test="${done == 'FAILED'}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%done.failed}</div>
+        </j:when>
+        <j:when test="${done == 'REJECTED'}">
+          <div class="jenkins-alert jenkins-alert-info" id="majordome-notice">${%The change was denied. The user who asked for it will see it in the chat.}</div>
+        </j:when>
+        <j:when test="${error == 'NOT_YOURS'}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%Another administrator must approve your request.}</div>
+        </j:when>
+        <j:when test="${error == 'EXPIRED'}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%This request has expired.}</div>
+        </j:when>
+        <j:when test="${error != null}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%This request was already decided by another administrator.}</div>
+        </j:when>
+      </j:choose>
+
+      <h2>${%Waiting for approval}</h2>
+      <j:set var="waiting" value="${it.waiting}"/>
+      <j:choose>
+        <j:when test="${waiting.isEmpty()}">
+          <p class="jenkins-!-color-secondary" id="majordome-no-approvals">${%No change is waiting for approval.}</p>
+        </j:when>
+        <j:otherwise>
+          <table class="jenkins-table" id="majordome-approvals">
+            <thead>
+              <tr>
+                <th>${%Requested by}</th>
+                <th>${%Tool}</th>
+                <th>${%Change}</th>
+                <th>${%Confirmed at}</th>
+                <th>${%Expires at}</th>
+                <th/>
+              </tr>
+            </thead>
+            <tbody>
+              <j:forEach var="r" items="${waiting}">
+                <tr>
+                  <td>${r.requester()}</td>
+                  <td><code>${r.action().toolName()}</code></td>
+                  <td>${r.action().preview()}</td>
+                  <td>${r.requestedAt()}</td>
+                  <td>${r.expiresAt()}</td>
+                  <td>
+                    <j:choose>
+                      <j:when test="${!it.administrator}"/>
+                      <j:when test="${r.requester() == it.currentUser}">
+                        <span class="jenkins-!-color-secondary">${%Another administrator must approve your request.}</span>
+                      </j:when>
+                      <j:otherwise>
+                        <form method="post" action="approve" style="display:inline">
+                          <input type="hidden" name="id" value="${r.id()}"/>
+                          <button type="submit" class="jenkins-button jenkins-button--primary">${%Approve and run}</button>
+                        </form>
+                        <form method="post" action="deny" style="display:inline">
+                          <input type="hidden" name="id" value="${r.id()}"/>
+                          <button type="submit" class="jenkins-button">${%Deny}</button>
+                        </form>
+                      </j:otherwise>
+                    </j:choose>
+                  </td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+          <p class="jenkins-!-color-secondary">${%approve.note}</p>
+        </j:otherwise>
+      </j:choose>
+
+      <h2>${%usage.title(it.month)}</h2>
+      <j:set var="usage" value="${it.usage(request2.getParameter('month'))}"/>
+      <j:choose>
+        <j:when test="${usage.isEmpty()}">
+          <p class="jenkins-!-color-secondary">${%No usage recorded this month.}</p>
+        </j:when>
+        <j:otherwise>
+          <table class="jenkins-table" id="majordome-usage">
+            <thead>
+              <tr>
+                <th>${%User}</th>
+                <th>${%Requests}</th>
+                <th>${%Input tokens}</th>
+                <th>${%Output tokens}</th>
+                <th>${%Total}</th>
+                <th>${%Estimated cost}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <j:forEach var="u" items="${usage}">
+                <tr>
+                  <td><a href="?user=${h.urlEncode(u.user())}#audit">${u.user()}</a></td>
+                  <td>${u.requests()}</td>
+                  <td>${u.inputTokens()}</td>
+                  <td>${u.outputTokens()}</td>
+                  <td>${u.tokens()}<j:if test="${it.budget > 0}"> / ${it.budget}</j:if></td>
+                  <td>${u.cost()}</td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+        </j:otherwise>
+      </j:choose>
+
+      <h2 id="audit">${%Audit log}</h2>
+      <j:set var="broken" value="${it.brokenAuditLine}"/>
+      <j:choose>
+        <j:when test="${broken == null}">
+          <div class="jenkins-alert jenkins-alert-success" id="majordome-chain-ok">${%chain.ok}</div>
+        </j:when>
+        <j:otherwise>
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-chain-broken">${%chain.broken(broken)}</div>
+        </j:otherwise>
+      </j:choose>
+      <j:set var="user" value="${request2.getParameter('user')}"/>
+      <j:if test="${user != null}">
+        <p>${%audit.only(user)} <a href=".#audit">${%Show everyone}</a></p>
+      </j:if>
+      <table class="jenkins-table jenkins-table--small" id="majordome-audit">
+        <thead>
+          <tr>
+            <th>${%Time}</th>
+            <th>${%Event}</th>
+            <th>${%User}</th>
+            <th>${%Tool}</th>
+            <th>${%Details}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <j:forEach var="e" items="${it.audit(user)}">
+            <tr>
+              <td>${e.time()}</td>
+              <td>${e.event()}</td>
+              <td><a href="?user=${h.urlEncode(e.actor())}#audit">${e.actor()}</a></td>
+              <td><code>${e.tool()}</code></td>
+              <td>${e.detail()}</td>
+            </tr>
+          </j:forEach>
+        </tbody>
+      </table>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

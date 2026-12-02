@@ -14,7 +14,7 @@ nodes. It works for regular users and administrators alike, always:
 Chats survive restarts: each user's transcript is saved in `$JENKINS_HOME/majordome/conversations/`.
 The model's own context is not saved, so after a restart it starts fresh. *New conversation* deletes the file.
 
-> Status: early development. Phase 1 (features for developers and operators) is complete; phase 2 (administrators) is next. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: early development. Phase 1 (features for developers and operators) is complete; phase 2 (administrators) is in progress. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Model providers
 
@@ -60,6 +60,13 @@ Administrators can set a **monthly token budget** per user and prices per millio
 costs. Usage is counted per user and month in `$JENKINS_HOME/majordome/usage.json`; `GET /majordome/usage`
 returns the caller's usage, and every user's for administrators.
 
+Administrators can also set a **policy per tool**: *disabled* (never offered to the model, to anyone) or
+*four eyes* for tools that change something. With four eyes, a change the user confirms is not run: it
+waits in *Manage Jenkins → MajorDome* until a **different** administrator approves it, and then runs as
+that administrator, after checking again that they may make it. Requests expire after 24 hours or at a
+restart. The same page shows each user's token usage and the latest audit log entries, and checks the
+audit log's hash chain.
+
 Configuration as Code:
 
 ```yaml
@@ -74,6 +81,11 @@ unclassified:
     monthlyTokenBudget: 2000000
     inputCostPerMillionTokens: 5
     outputCostPerMillionTokens: 25
+    toolPolicies:
+      - tool: set_node_offline
+        mode: FOUR_EYES
+      - tool: get_build_log
+        mode: DISABLED
 ```
 
 ## Development
