@@ -148,8 +148,15 @@ Tool utente:
 - [x] Lettura (dalla Fase 0): elenco job (`list_jobs`), stato job (`get_job`),
       dettaglio build (`get_build`), coda del log redatta (`get_build_log`), coda
       di esecuzione (`get_queue`)
-- [ ] Lettura: risultati dei test completi, changeset SCM, stage della pipeline
-      (dipendenza opzionale da `workflow-api`), artifact
+- [x] Lettura (2026-12-02): risultati dei test completi (`get_test_results`:
+      filtro per stato e nome, da quante build fallisce, stack trace redatti),
+      changeset SCM di una o più build (`get_changes`), stage e branch paralleli
+      della pipeline (`get_pipeline_stages`: stato, durata, step fallito e la
+      fine del suo output; dipendenza **opzionale** da `workflow-api`, il tool non
+      viene caricato senza Pipeline), artifact con link (`list_artifacts`, rispetta
+      il permesso Run/Artifacts quando è attivo)
+- [ ] `diagnose_build` potrebbe includere lo stage fallito per le pipeline (oggi
+      il modello deve chiamare anche `get_pipeline_stages`)
 - [x] Scrittura (dalla Fase 0): avvio build con parametri (`trigger_build`),
       abort (`abort_build`), enable/disable job (`set_job_enabled`)
 - [ ] Scrittura: replay/rebuild

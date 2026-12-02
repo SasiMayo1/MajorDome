@@ -28,6 +28,8 @@ API keys are stored as *Secret text* credentials.
 |---|---|---|
 | `list_jobs`, `get_job`, `get_build`, `get_build_log`, `get_queue`, `list_nodes` | read | users with Overall/Read (per-item visibility applies) |
 | `diagnose_build` | read | users with Overall/Read: result, failing streak, last success, commits since then, new vs. old test failures, log error lines (redacted) |
+| `get_test_results`, `get_changes`, `list_artifacts` | read | users with Overall/Read: test cases by status/name with stack traces, commits of one or more builds, archived artifacts with links |
+| `get_pipeline_stages` | read | users with Overall/Read, when Pipeline is installed: stages and parallel branches with status, timing, failing step and its output |
 | `trigger_build`, `abort_build`, `set_job_enabled` | write (confirmed) | users with Job/Build, Job/Cancel, Job/Configure on that job |
 | `get_system_info`, `list_plugins` | read | administrators (Overall/SystemRead) |
 | `set_node_offline` | write (confirmed) | users with Agent/Disconnect |
