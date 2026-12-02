@@ -16,6 +16,7 @@ import io.jenkins.plugins.majordome.agent.Conversation;
 import io.jenkins.plugins.majordome.agent.ConversationStore;
 import io.jenkins.plugins.majordome.agent.TranscriptEntry;
 import io.jenkins.plugins.majordome.llm.LlmException;
+import io.jenkins.plugins.majordome.usage.UsageStore;
 import io.jenkins.plugins.majordome.util.Json;
 import jakarta.servlet.AsyncContext;
 import jakarta.servlet.AsyncEvent;
@@ -23,6 +24,8 @@ import jakarta.servlet.AsyncListener;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import jenkins.model.Jenkins;
@@ -130,10 +133,17 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
         JsonNode body = readBody(req);
         String message = body.path("message").asText("");
         if (message.isBlank()) {
-            error(rsp, HttpServletResponse.SC_BAD_REQUEST, "Empty message");
+            error(rsp, HttpServletResponse.SC_BAD_REQUEST, UiLanguage.text(Messages._MajorDome_EmptyMessage()));
             return null;
         }
         String page = body.path("page").asText(null);
+        Long remaining = UsageStore.get().remaining(Jenkins.getAuthentication2().getName());
+        if (remaining != null && remaining <= 0) {
+            error(rsp, HTTP_TOO_MANY_REQUESTS, UiLanguage.text(Messages._MajorDome_BudgetExhausted(
+                    MajorDomeConfiguration.get().getMonthlyTokenBudget(),
+                    UsageStore.currentMonth().plusMonths(1).atDay(1).toString())));
+            return null;
+        }
         try {
             return ChatTurns.get().start(
                     Jenkins.getAuthentication2(), ChatService.fromConfiguration(), conversation(), message, page);
@@ -316,6 +326,65 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
         ConversationStore.get().reset(userId);
         io.jenkins.plugins.majordome.actions.PendingActionStore.get().discardAllFor(userId);
         write(rsp, HttpServletResponse.SC_OK, Json.object().put("status", "OK"));
+    }
+
+    static final int HTTP_TOO_MANY_REQUESTS = 429;
+
+    /**
+     * Tokens used this month by the current user, the budget, and the estimated cost when prices are
+     * configured. Administrators also get every user's usage ({@code users}), for this month or for
+     * {@code month=YYYY-MM}.
+     */
+    @GET
+    public void doUsage(StaplerResponse2 rsp, @QueryParameter String month) throws IOException {
+        MajorDomeConfiguration config = MajorDomeConfiguration.get();
+        YearMonth current = UsageStore.currentMonth();
+        YearMonth wanted = current;
+        if (Util.fixEmptyAndTrim(month) != null) {
+            try {
+                wanted = YearMonth.parse(month.trim());
+            } catch (DateTimeParseException e) {
+                error(rsp, HttpServletResponse.SC_BAD_REQUEST, "month must look like 2026-12");
+                return;
+            }
+        }
+        String userId = Jenkins.getAuthentication2().getName();
+        UsageStore store = UsageStore.get();
+        ObjectNode out = Json.object();
+        out.put("month", wanted.toString());
+        out.setAll(usageJson(store.of(userId, wanted), config));
+        out.put("budget", config.getMonthlyTokenBudget());
+        if (wanted.equals(current)) {
+            Long remaining = store.remaining(userId);
+            if (remaining != null) {
+                out.put("remaining", remaining);
+            }
+        }
+        if (Jenkins.get().hasPermission(Jenkins.ADMINISTER)) {
+            ArrayNode users = out.putArray("users");
+            for (UsageStore.Usage u : store.all(wanted)) {
+                users.add(Json.object().put("user", u.userId()).setAll(usageJson(u, config)));
+            }
+        }
+        write(rsp, HttpServletResponse.SC_OK, out);
+    }
+
+    private static ObjectNode usageJson(UsageStore.Usage u, MajorDomeConfiguration config) {
+        ObjectNode o = Json.object();
+        o.put("inputTokens", u.inputTokens());
+        o.put("outputTokens", u.outputTokens());
+        o.put("tokens", u.totalTokens());
+        o.put("requests", u.requests());
+        Double cost = u.cost(config);
+        if (cost != null) {
+            o.put("cost", Math.round(cost * 100) / 100d);
+        }
+        return o;
+    }
+
+    /** "it" or "en": the language of the chat interface, from the user's Jenkins locale. */
+    public String getLanguage() {
+        return UiLanguage.current();
     }
 
     /** The transcript, so the floating widget survives page navigation. Read-only. */

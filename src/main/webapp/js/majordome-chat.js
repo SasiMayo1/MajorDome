@@ -23,6 +23,84 @@
   const floating = root.dataset.mode === "floating";
   const OPEN_KEY = "majordome.open";
 
+  // ---------- texts ----------
+  // The language comes from the Jenkins locale (data-lang). The model answers in the user's own language.
+
+  const STRINGS = {
+    en: {
+      newChat: "New chat",
+      newChatTitle: "Start a new conversation",
+      close: "Close",
+      placeholder: "Ask about jobs, builds, failures… (Enter to send, Shift+Enter for a new line)",
+      send: "Send",
+      stop: "Stop",
+      stopTitle: "Stop writing this reply",
+      open: "Open MajorDome, the AI assistant",
+      pending: "Waiting for your confirmation",
+      executed: "Executed",
+      failed: "Failed",
+      rejected: "Rejected",
+      expired: "Expired",
+      proposed: "Proposed action",
+      confirm: "Confirm",
+      reject: "Reject",
+      thinking: "Thinking…",
+      queued: "Waiting for a free slot…",
+      writing: "Writing…",
+      working: "Working… ({0})",
+      cutOff: "The connection ended before the reply was complete. Reload the page to see the conversation.",
+      notConfigured: "The assistant is not configured yet. An administrator can set it up in Manage Jenkins → System → MajorDome.",
+      unexpected: "Unexpected response (HTTP {0})",
+      usage: "This month: {0} tokens",
+      usageOf: "This month: {0} of {1} tokens",
+      cost: "≈ {0}",
+    },
+    it: {
+      newChat: "Nuova chat",
+      newChatTitle: "Inizia una nuova conversazione",
+      close: "Chiudi",
+      placeholder: "Chiedi di job, build, errori… (Invio per inviare, Maiusc+Invio per andare a capo)",
+      send: "Invia",
+      stop: "Ferma",
+      stopTitle: "Interrompi questa risposta",
+      open: "Apri MajorDome, l'assistente AI",
+      pending: "In attesa della tua conferma",
+      executed: "Eseguita",
+      failed: "Non riuscita",
+      rejected: "Rifiutata",
+      expired: "Scaduta",
+      proposed: "Azione proposta",
+      confirm: "Conferma",
+      reject: "Rifiuta",
+      thinking: "Sto pensando…",
+      queued: "In attesa di un posto libero…",
+      writing: "Sto scrivendo…",
+      working: "Al lavoro… ({0})",
+      cutOff: "La connessione si è chiusa prima della fine della risposta. Ricarica la pagina per vedere la conversazione.",
+      notConfigured: "L'assistente non è ancora configurato. Un amministratore può farlo da Gestisci Jenkins → Sistema → MajorDome.",
+      unexpected: "Risposta inattesa (HTTP {0})",
+      usage: "Questo mese: {0} token",
+      usageOf: "Questo mese: {0} token su {1}",
+      cost: "≈ {0}",
+    },
+  };
+  const lang = STRINGS[root.dataset.lang] ? root.dataset.lang : "en";
+
+  function t(key) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    return (STRINGS[lang][key] || STRINGS.en[key] || key).replace(/\{(\d)\}/g, function (m, i) {
+      return args[i] !== undefined ? args[i] : m;
+    });
+  }
+
+  function number(n) {
+    try {
+      return Number(n).toLocaleString(lang);
+    } catch (e) {
+      return String(n);
+    }
+  }
+
   // ---------- helpers ----------
 
   function el(tag, cls, text) {
@@ -61,7 +139,7 @@
     return fetch(endpoint + "/" + path, opts).then(function (rsp) {
       return rsp.json()
         .catch(function () {
-          return { error: "Unexpected response (HTTP " + rsp.status + ")" };
+          return { error: t("unexpected", rsp.status) };
         })
         .then(function (data) {
           if (!rsp.ok) {
@@ -91,7 +169,7 @@
       if (!rsp.ok || type.indexOf("text/event-stream") !== 0) {
         return rsp.json()
           .catch(function () {
-            return { error: "Unexpected response (HTTP " + rsp.status + ")" };
+            return { error: t("unexpected", rsp.status) };
           })
           .then(function (data) {
             throw new Error(data.error || "HTTP " + rsp.status);
@@ -199,15 +277,15 @@
   const panel = el("div", "majordome-panel" + (floating ? " majordome-panel--floating" : ""));
   const header = el("div", "majordome-header");
   header.appendChild(el("span", "majordome-title", "MajorDome"));
-  const resetBtn = el("button", "majordome-icon-btn", "New chat");
+  const resetBtn = el("button", "majordome-icon-btn", t("newChat"));
   resetBtn.type = "button";
-  resetBtn.title = "Start a new conversation";
+  resetBtn.title = t("newChatTitle");
   header.appendChild(resetBtn);
   if (floating) {
     const closeBtn = el("button", "majordome-icon-btn", "✕");
     closeBtn.type = "button";
-    closeBtn.title = "Close";
-    closeBtn.setAttribute("aria-label", "Close");
+    closeBtn.title = t("close");
+    closeBtn.setAttribute("aria-label", t("close"));
     closeBtn.addEventListener("click", () => setOpen(false));
     header.appendChild(closeBtn);
   }
@@ -216,21 +294,25 @@
   const form = el("form", "majordome-form");
   const input = el("textarea", "majordome-input");
   input.rows = 2;
-  input.placeholder = "Ask about jobs, builds, failures… (Enter to send, Shift+Enter for a new line)";
-  const sendBtn = el("button", "jenkins-button jenkins-button--primary majordome-send", "Send");
+  input.placeholder = t("placeholder");
+  const sendBtn = el("button", "jenkins-button jenkins-button--primary majordome-send", t("send"));
   sendBtn.type = "submit";
   form.appendChild(input);
   form.appendChild(sendBtn);
   panel.appendChild(header);
   panel.appendChild(log);
   panel.appendChild(form);
+  // Tokens used this month: shown only when the administrator set a budget or prices.
+  const usageLine = el("div", "majordome-usage");
+  usageLine.hidden = true;
+  panel.appendChild(usageLine);
 
   let launcher = null;
   if (floating) {
     launcher = el("button", "majordome-launcher", "AI");
     launcher.type = "button";
-    launcher.title = "Open MajorDome, the AI assistant";
-    launcher.setAttribute("aria-label", "Open MajorDome, the AI assistant");
+    launcher.title = t("open");
+    launcher.setAttribute("aria-label", t("open"));
     launcher.addEventListener("click", () => setOpen(true));
     root.appendChild(launcher);
   }
@@ -268,21 +350,21 @@
   }
 
   const STATUS_LABEL = {
-    PENDING: "Waiting for your confirmation",
-    EXECUTED: "Executed",
-    FAILED: "Failed",
-    REJECTED: "Rejected",
-    EXPIRED: "Expired",
+    PENDING: t("pending"),
+    EXECUTED: t("executed"),
+    FAILED: t("failed"),
+    REJECTED: t("rejected"),
+    EXPIRED: t("expired"),
   };
 
   function addProposal(p) {
     const card = el("div", "majordome-proposal");
-    card.appendChild(el("div", "majordome-proposal-label", "Proposed action · " + p.tool));
+    card.appendChild(el("div", "majordome-proposal-label", t("proposed") + " · " + p.tool));
     card.appendChild(el("div", "majordome-proposal-text", p.text));
     const status = el("div", "majordome-proposal-status");
     const buttons = el("div", "majordome-proposal-buttons");
-    const confirmBtn = el("button", "jenkins-button jenkins-button--primary", "Confirm");
-    const rejectBtn = el("button", "jenkins-button", "Reject");
+    const confirmBtn = el("button", "jenkins-button jenkins-button--primary", t("confirm"));
+    const rejectBtn = el("button", "jenkins-button", t("reject"));
     confirmBtn.type = "button";
     rejectBtn.type = "button";
     buttons.appendChild(confirmBtn);
@@ -341,8 +423,8 @@
 
   function setBusy(value) {
     busy = value;
-    sendBtn.textContent = value ? "Stop" : "Send";
-    sendBtn.title = value ? "Stop writing this reply" : "";
+    sendBtn.textContent = value ? t("stop") : t("send");
+    sendBtn.title = value ? t("stopTitle") : "";
     sendBtn.classList.toggle("jenkins-button--primary", !value);
     if (!value) {
       turnId = null;
@@ -379,7 +461,7 @@
   function follow(open) {
     setBusy(true);
     // The status line stays below everything the turn adds.
-    const thinking = addMessage("thinking", "Thinking…");
+    const thinking = addMessage("thinking", t("thinking"));
     let bubble = null;
     let streamed = "";
     let finished = false;
@@ -393,6 +475,7 @@
     function done() {
       setBusy(false);
       input.focus();
+      refreshUsage();
     }
     function showProposal(p) {
       if (!shown[p.id]) {
@@ -415,7 +498,7 @@
           break;
         case "status":
           if (data.state === "queued") {
-            thinking.textContent = "Waiting for a free slot…";
+            thinking.textContent = t("queued");
             keepStatusLast();
           }
           break;
@@ -425,11 +508,11 @@
             bubble = addMessage("assistant", "");
           }
           bubble.innerHTML = renderMarkdown(streamed); // escaped inside renderMarkdown
-          thinking.textContent = "Writing…";
+          thinking.textContent = t("writing");
           keepStatusLast();
           break;
         case "tool":
-          thinking.textContent = "Working… (" + data.name + ")";
+          thinking.textContent = t("working", data.name);
           keepStatusLast();
           break;
         case "proposal":
@@ -471,7 +554,7 @@
           .then(ended, failed);
       }
       thinking.remove();
-      addMessage("error", "The connection ended before the reply was complete. Reload the page to see the conversation.");
+      addMessage("error", t("cutOff"));
       done();
       return undefined;
     }
@@ -519,7 +602,7 @@
       .then(function (h) {
         clearLog();
         if (!h.ready) {
-          addMessage("error", "The assistant is not configured yet. An administrator can set it up in Manage Jenkins → System → MajorDome.");
+          addMessage("error", t("notConfigured"));
         }
         (h.entries || []).forEach(renderEntry);
         if (h.turn && !busy) {
@@ -534,8 +617,30 @@
       });
   }
 
+  function refreshUsage() {
+    call("usage")
+      .then(function (u) {
+        const hasBudget = u.budget > 0;
+        if (!hasBudget && u.cost === undefined) {
+          usageLine.hidden = true;
+          return;
+        }
+        let text = hasBudget ? t("usageOf", number(u.tokens), number(u.budget)) : t("usage", number(u.tokens));
+        if (u.cost !== undefined) {
+          text += " · " + t("cost", number(u.cost));
+        }
+        usageLine.textContent = text;
+        usageLine.classList.toggle("majordome-usage--exhausted", hasBudget && u.remaining === 0);
+        usageLine.hidden = false;
+      })
+      .catch(function () {
+        usageLine.hidden = true; // informative only
+      });
+  }
+
   if (floating) {
     setOpen(storageGet(OPEN_KEY) === "1");
   }
   loadHistory();
+  refreshUsage();
 })();

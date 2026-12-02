@@ -16,4 +16,9 @@ public class ChatPageDecorator extends PageDecorator {
                 && config.isShowFloatingWidget()
                 && Jenkins.get().hasPermission(MajorDomePermissions.USE);
     }
+
+    /** "it" or "en", for the chat interface. */
+    public String getLanguage() {
+        return UiLanguage.current();
+    }
 }

@@ -1,23 +1,23 @@
 <?jelly escape-by-default='true'?>
 <j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form" xmlns:c="/lib/credentials">
-  <f:entry title="Base URL" field="baseUrl" description="Ending in /v1, e.g. http://localhost:11434/v1 for Ollama">
+  <f:entry title="Base URL" field="baseUrl" description="${%baseUrl.description}">
     <f:textbox default="http://localhost:11434/v1"/>
   </f:entry>
-  <f:entry title="Model" field="model" description="Must support tool (function) calling">
+  <f:entry title="${%Model}" field="model" description="${%model.description}">
     <f:textbox/>
   </f:entry>
-  <f:entry title="API key (optional)" field="credentialsId">
+  <f:entry title="${%apiKey}" field="credentialsId">
     <c:select/>
   </f:entry>
   <f:advanced>
-    <f:entry title="Max output tokens" field="maxTokens">
+    <f:entry title="${%Max output tokens}" field="maxTokens">
       <f:number default="8192" min="256"/>
     </f:entry>
-    <f:entry title="Request timeout (seconds)" field="timeoutSeconds">
+    <f:entry title="${%timeout}" field="timeoutSeconds">
       <f:number default="300" min="10"/>
     </f:entry>
     <f:entry field="stream">
-      <f:checkbox title="Stream replies as they are generated" default="true"/>
+      <f:checkbox title="${%Stream replies as they are generated}" default="true"/>
     </f:entry>
   </f:advanced>
 </j:jelly>

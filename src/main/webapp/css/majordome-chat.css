@@ -191,3 +191,13 @@
 .majordome-send {
   align-self: flex-end;
 }
+
+.majordome-usage {
+  padding: 0 0.75rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--text-color-secondary, #6b6b6b);
+}
+
+.majordome-usage--exhausted {
+  color: var(--error-color, #c00);
+}

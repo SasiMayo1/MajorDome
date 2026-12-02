@@ -20,6 +20,9 @@ public class MajorDomeConfiguration extends GlobalConfiguration {
     private int proposalTtlMinutes = 10;
     private boolean allowBuildLogs = true;
     private boolean showFloatingWidget = true;
+    private long monthlyTokenBudget;
+    private double inputCostPerMillionTokens;
+    private double outputCostPerMillionTokens;
 
     public MajorDomeConfiguration() {
         load();
@@ -95,6 +98,41 @@ public class MajorDomeConfiguration extends GlobalConfiguration {
     @DataBoundSetter
     public void setShowFloatingWidget(boolean showFloatingWidget) {
         this.showFloatingWidget = showFloatingWidget;
+        save();
+    }
+
+    public long getMonthlyTokenBudget() {
+        return monthlyTokenBudget;
+    }
+
+    /**
+     * Input plus output tokens each user may use per calendar month (UTC); 0 means no limit. Checked when a
+     * message is sent: a reply already being written is never cut off.
+     */
+    @DataBoundSetter
+    public void setMonthlyTokenBudget(long monthlyTokenBudget) {
+        this.monthlyTokenBudget = Math.max(0, monthlyTokenBudget);
+        save();
+    }
+
+    public double getInputCostPerMillionTokens() {
+        return inputCostPerMillionTokens;
+    }
+
+    /** Price of a million input tokens, to estimate costs; 0 means "do not show costs". */
+    @DataBoundSetter
+    public void setInputCostPerMillionTokens(double inputCostPerMillionTokens) {
+        this.inputCostPerMillionTokens = Math.max(0, inputCostPerMillionTokens);
+        save();
+    }
+
+    public double getOutputCostPerMillionTokens() {
+        return outputCostPerMillionTokens;
+    }
+
+    @DataBoundSetter
+    public void setOutputCostPerMillionTokens(double outputCostPerMillionTokens) {
+        this.outputCostPerMillionTokens = Math.max(0, outputCostPerMillionTokens);
         save();
     }
 

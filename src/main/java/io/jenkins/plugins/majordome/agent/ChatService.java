@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import io.jenkins.plugins.majordome.MajorDomeConfiguration;
+import io.jenkins.plugins.majordome.Messages;
 import io.jenkins.plugins.majordome.actions.ActionException;
 import io.jenkins.plugins.majordome.actions.PendingAction;
 import io.jenkins.plugins.majordome.actions.PendingActionStore;
@@ -22,6 +23,7 @@ import io.jenkins.plugins.majordome.tools.ReadTool;
 import io.jenkins.plugins.majordome.tools.ToolException;
 import io.jenkins.plugins.majordome.tools.ToolRegistry;
 import io.jenkins.plugins.majordome.tools.WriteTool;
+import io.jenkins.plugins.majordome.usage.UsageStore;
 import io.jenkins.plugins.majordome.util.Json;
 import io.jenkins.plugins.majordome.util.Text;
 import java.time.Duration;
@@ -100,7 +102,7 @@ public final class ChatService {
         MajorDomeConfiguration config = MajorDomeConfiguration.get();
         LlmProvider provider = config.getProvider();
         if (!config.isEnabled() || provider == null) {
-            throw new LlmException("MajorDome is not configured. An administrator can set it up in Manage Jenkins → System.");
+            throw new LlmException(Messages.MajorDome_NotConfigured());
         }
         return new ChatService(provider, config.getMaxToolIterations(), Duration.ofMinutes(config.getProposalTtlMinutes()));
     }
@@ -169,6 +171,7 @@ public final class ChatService {
                     streamed[0] |= received[0];
                     inputTokens += response.inputTokens();
                     outputTokens += response.outputTokens();
+                    UsageStore.get().record(userId, response.inputTokens(), response.outputTokens());
                     ChatMessage assistant = response.message();
                     history.add(assistant);
                     String said = assistant.getText() == null ? null : EchoFilter.strip(assistant.getText());

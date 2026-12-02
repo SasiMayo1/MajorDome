@@ -4,7 +4,7 @@
     <l:main-panel>
       <link rel="stylesheet" href="${rootURL}/plugin/majordome/css/majordome-chat.css"/>
       <h1>${it.displayName}</h1>
-      <div id="majordome-page-root" class="majordome-page" data-endpoint="${rootURL}/majordome" data-mode="page"/>
+      <div id="majordome-page-root" class="majordome-page" data-endpoint="${rootURL}/majordome" data-mode="page" data-lang="${it.language}"/>
       <script src="${rootURL}/plugin/majordome/js/majordome-chat.js"/>
     </l:main-panel>
   </l:layout>

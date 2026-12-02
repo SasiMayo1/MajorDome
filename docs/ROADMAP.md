@@ -240,8 +240,25 @@ Piattaforma:
       Un file illeggibile non blocca la chat: si riparte da una conversazione vuota
   - [ ] Da valutare: cancellare il file quando l'utente Jenkins viene eliminato, e
         un limite di età delle conversazioni configurabile dall'admin
-- [ ] Budget token per utente e al mese, conteggio dei costi
-- [ ] Interfaccia in italiano e inglese
+- [x] Budget token per utente e al mese, conteggio dei costi (2026-12-02):
+      ogni chiamata al modello viene contata per utente e mese di calendario
+      (UTC) in `JENKINS_HOME/majordome/usage.json` (ultimi 13 mesi). L'admin
+      imposta il budget mensile (input + output, 0 = nessun limite) e, se vuole,
+      i prezzi per milione di token per stimare i costi. Il budget si controlla
+      quando l'utente invia un messaggio (HTTP 429 con la data di rinnovo): una
+      risposta già iniziata non viene troncata, quindi un turno può sforare un po'.
+      `GET /majordome/usage` dà a ogni utente il proprio consumo e agli admin
+      quello di tutti (`?month=AAAA-MM` per i mesi passati); il widget mostra la
+      riga "Questo mese: X token su Y · ≈ costo" solo se c'è un budget o un prezzo
+  - [ ] Pagina admin con il consumo di tutti gli utenti (insieme alla pagina
+        dell'audit log, Fase 2), budget diversi per utente o gruppo
+- [x] Interfaccia in italiano e inglese (2026-12-02): il widget, i messaggi di
+      errore del server e le pagine di configurazione seguono la lingua di
+      Jenkins (lingua del browser o Locale plugin); il modello risponde comunque
+      nella lingua in cui scrive l'utente. Restano in inglese le anteprime delle
+      azioni e i risultati dei tool, che il modello spiega nella lingua
+      dell'utente. Nota: nei `${%…}` di Jelly le parentesi sono argomenti, quindi
+      le etichette con "(…)" usano chiavi (`config.properties`)
 
 ### Fase 2 — Amministratori (2–3 settimane)
 - [x] Lettura (dalla Fase 0): info di sistema (`get_system_info`), nodi ed

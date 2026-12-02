@@ -9,6 +9,7 @@ import hudson.security.ACL;
 import hudson.security.ACLContext;
 import hudson.util.DaemonThreadFactory;
 import hudson.util.NamingThreadFactory;
+import io.jenkins.plugins.majordome.Messages;
 import io.jenkins.plugins.majordome.actions.PendingAction;
 import io.jenkins.plugins.majordome.agent.ChatService;
 import io.jenkins.plugins.majordome.agent.Conversation;
@@ -80,7 +81,7 @@ public class ChatTurns {
         synchronized (this) {
             ChatTurn current = latestByUser.get(userId);
             if (current != null && !current.isFinished()) {
-                throw new BusyException("A reply is still being written. Wait for it, or stop it.");
+                throw new BusyException(UiLanguage.text(Messages._MajorDome_Busy()));
             }
             turn.emit("turn", Json.object().put("id", turn.getId()));
             if (executor.getActiveCount() >= executor.getMaximumPoolSize()) {
@@ -89,7 +90,7 @@ public class ChatTurns {
             try {
                 turn.setFuture(executor.submit(() -> run(turn, auth, service, conv, message, page)));
             } catch (RejectedExecutionException e) {
-                throw new BusyException("The assistant is busy with other requests. Try again in a minute.");
+                throw new BusyException(UiLanguage.text(Messages._MajorDome_Overloaded()));
             }
             latestByUser.put(userId, turn);
         }
