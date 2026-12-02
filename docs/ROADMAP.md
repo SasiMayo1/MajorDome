@@ -203,8 +203,13 @@ Piattaforma:
       testo man mano e quale tool sta girando. Streaming token per token con il
       provider OpenAI-compatible (disattivabile); provato con Ollama: primo testo
       a ~50 s invece di vedere tutto a ~73 s
-- [ ] Streaming token per token anche per il provider Anthropic (ora riceve gli
-      stessi eventi, ma il testo arriva in un pezzo solo)
+- [x] Streaming token per token anche per il provider Anthropic (2026-12-02):
+      `createStreaming` dell'SDK, con il `MessageAccumulator` che ricostruisce lo
+      stesso messaggio della chiamata normale (chiamate ai tool comprese).
+      Disattivabile dalla configurazione (opzioni avanzate), per i gateway che
+      non lasciano passare gli eventi SSE. Lo Stop viene controllato tra un
+      evento e l'altro: l'API manda dei ping anche mentre il modello ragiona.
+      Testato con un server finto che risponde in SSE (non abbiamo una API key)
 - [x] Richieste non bloccanti (2026-12-02): il turno gira su un pool di thread
       del plugin (`ChatTurns`: 4 in parallelo, coda di 50, regolabili con le
       proprietà di sistema `…ChatTurns.maxRunning` / `.maxQueued`) e la risposta

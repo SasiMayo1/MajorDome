@@ -3,8 +3,10 @@ package io.jenkins.plugins.majordome.llm;
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.client.okhttp.AnthropicOkHttpClient;
 import com.anthropic.core.JsonValue;
+import com.anthropic.core.http.StreamResponse;
 import com.anthropic.errors.AnthropicException;
 import com.anthropic.errors.AnthropicServiceException;
+import com.anthropic.helpers.MessageAccumulator;
 import com.anthropic.models.messages.CacheControlEphemeral;
 import com.anthropic.models.messages.ContentBlock;
 import com.anthropic.models.messages.ContentBlockParam;
@@ -12,6 +14,7 @@ import com.anthropic.models.messages.Message;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.MessageParam;
 import com.anthropic.models.messages.OutputConfig;
+import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.anthropic.models.messages.StopReason;
 import com.anthropic.models.messages.TextBlockParam;
 import com.anthropic.models.messages.Tool;
@@ -33,6 +36,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 import jenkins.model.Jenkins;
 import org.jenkinsci.Symbol;
 import org.kohsuke.stapler.DataBoundConstructor;
@@ -52,6 +56,8 @@ public class AnthropicProvider extends LlmProvider {
     private int maxTokens = 16000;
     private String effort = "medium";
     private boolean serverFallbacks = true;
+    /** Boxed so configurations saved before this option existed load as "on" (XStream leaves it null). */
+    private Boolean stream = Boolean.TRUE;
 
     private transient volatile AnthropicClient client;
     private transient volatile String clientKey;
@@ -119,8 +125,66 @@ public class AnthropicProvider extends LlmProvider {
         return "anthropic:" + model;
     }
 
+    public boolean isStream() {
+        return stream == null || stream;
+    }
+
+    /** Stream replies token by token. Turn off for gateways that do not pass server-sent events through. */
+    @DataBoundSetter
+    public void setStream(boolean stream) {
+        this.stream = stream;
+    }
+
     @Override
     public LlmResponse chat(LlmRequest request) throws LlmException {
+        Message response;
+        try {
+            response = client().messages().create(params(request));
+        } catch (AnthropicServiceException e) {
+            throw new LlmException("Anthropic API error (HTTP " + e.statusCode() + "): " + e.getMessage(), e);
+        } catch (AnthropicException e) {
+            throw new LlmException("Cannot reach the Anthropic API: " + e.getMessage(), e);
+        }
+        return fromResponse(response);
+    }
+
+    /**
+     * Streams the reply: text deltas go to {@code onTextDelta} as they arrive, and the SDK's accumulator
+     * rebuilds the same {@link Message} the non-streaming call returns, tool calls included. Stop is
+     * checked between events; a model that is thinking sends pings, so it is noticed within seconds.
+     */
+    @Override
+    public LlmResponse chat(LlmRequest request, Consumer<String> onTextDelta) throws LlmException, InterruptedException {
+        if (!isStream()) {
+            return chat(request);
+        }
+        MessageCreateParams params = params(request);
+        MessageAccumulator accumulator = MessageAccumulator.create();
+        try (StreamResponse<RawMessageStreamEvent> events = client().messages().createStreaming(params)) {
+            for (RawMessageStreamEvent event : events) {
+                if (Thread.interrupted()) {
+                    throw new InterruptedException();
+                }
+                accumulator.accumulate(event);
+                event.contentBlockDelta()
+                        .flatMap(d -> d.delta().text())
+                        .ifPresent(t -> onTextDelta.accept(t.text()));
+            }
+        } catch (AnthropicServiceException e) {
+            throw new LlmException("Anthropic API error (HTTP " + e.statusCode() + "): " + e.getMessage(), e);
+        } catch (AnthropicException e) {
+            throw new LlmException("Cannot reach the Anthropic API: " + e.getMessage(), e);
+        }
+        Message response;
+        try {
+            response = accumulator.message();
+        } catch (AnthropicException | IllegalStateException e) {
+            throw new LlmException("The Anthropic API stream ended before the reply was complete", e);
+        }
+        return fromResponse(response);
+    }
+
+    private MessageCreateParams params(LlmRequest request) throws LlmException {
         MessageCreateParams.Builder params = MessageCreateParams.builder()
                 .model(model)
                 .maxTokens((long) maxTokens)
@@ -140,16 +204,7 @@ public class AnthropicProvider extends LlmProvider {
             params.putAdditionalHeader("anthropic-beta", FALLBACK_BETA);
             params.putAdditionalBodyProperty("fallbacks", JsonValue.from("default"));
         }
-
-        Message response;
-        try {
-            response = client().messages().create(params.build());
-        } catch (AnthropicServiceException e) {
-            throw new LlmException("Anthropic API error (HTTP " + e.statusCode() + "): " + e.getMessage(), e);
-        } catch (AnthropicException e) {
-            throw new LlmException("Cannot reach the Anthropic API: " + e.getMessage(), e);
-        }
-        return fromResponse(response);
+        return params.build();
     }
 
     private static List<MessageParam> toParams(List<ChatMessage> messages) throws LlmException {

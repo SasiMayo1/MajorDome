@@ -19,5 +19,8 @@
     <f:entry field="serverFallbacks">
       <f:checkbox title="If the model declines a request, let the API retry it on a fallback model" default="true"/>
     </f:entry>
+    <f:entry field="stream">
+      <f:checkbox title="Stream replies as they are generated" default="true"/>
+    </f:entry>
   </f:advanced>
 </j:jelly>

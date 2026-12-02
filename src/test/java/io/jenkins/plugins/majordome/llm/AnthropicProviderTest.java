@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;
 import hudson.model.Item;
@@ -18,6 +19,7 @@ import java.net.InetSocketAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -47,6 +49,7 @@ class AnthropicProviderTest {
     private record Canned(int status, String json) {}
 
     private JenkinsRule j;
+    private AnthropicProvider provider;
     private HttpServer server;
     private final List<Recorded> requests = new CopyOnWriteArrayList<>();
     private final Deque<Canned> responses = new ArrayDeque<>();
@@ -69,8 +72,9 @@ class AnthropicProviderTest {
             synchronized (responses) {
                 next = responses.isEmpty() ? new Canned(500, "{}") : responses.poll();
             }
-            byte[] out = next.json().getBytes(StandardCharsets.UTF_8);
-            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            boolean sse = next.status() == 200 && Json.parse(body).path("stream").asBoolean(false);
+            byte[] out = (sse ? toEvents(next.json()) : next.json()).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", sse ? "text/event-stream" : "application/json");
             exchange.sendResponseHeaders(next.status(), out.length);
             exchange.getResponseBody().write(out);
             exchange.close();
@@ -81,7 +85,7 @@ class AnthropicProviderTest {
                 CredentialsScope.GLOBAL, "anthropic-test", "test key", Secret.fromString(API_KEY)));
         SystemCredentialsProvider.getInstance().save();
 
-        AnthropicProvider provider = new AnthropicProvider("anthropic-test");
+        provider = new AnthropicProvider("anthropic-test");
         provider.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
         MajorDomeConfiguration.get().setProvider(provider);
     }
@@ -101,6 +105,63 @@ class AnthropicProviderTest {
         return "{\"id\":\"" + id + "\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"claude-opus-5-5\","
                 + "\"content\":" + content + ",\"stop_reason\":\"" + stopReason + "\",\"stop_sequence\":null,"
                 + "\"usage\":{\"input_tokens\":120,\"output_tokens\":30}}";
+    }
+
+    /**
+     * The same message as the Messages API streams it: a ping, then each content block in pieces (text
+     * split in two deltas, tool input as one JSON delta), then the stop reason and final usage.
+     */
+    private static String toEvents(String messageJson) {
+        try {
+            JsonNode m = Json.parse(messageJson);
+            StringBuilder out = new StringBuilder();
+            event(out, Json.object().put("type", "ping"));
+            ObjectNode start = ((ObjectNode) m.deepCopy());
+            start.putArray("content");
+            start.putNull("stop_reason");
+            start.putObject("usage").put("input_tokens", m.path("usage").path("input_tokens").asInt()).put("output_tokens", 1);
+            ObjectNode messageStart = Json.object().put("type", "message_start");
+            messageStart.set("message", start);
+            event(out, messageStart);
+            int index = 0;
+            for (JsonNode block : m.path("content")) {
+                ObjectNode blockStart = Json.object().put("type", "content_block_start").put("index", index);
+                if ("text".equals(block.path("type").asText())) {
+                    blockStart.putObject("content_block").put("type", "text").put("text", "");
+                    event(out, blockStart);
+                    String text = block.path("text").asText();
+                    int half = text.length() / 2;
+                    for (String part : List.of(text.substring(0, half), text.substring(half))) {
+                        ObjectNode delta = Json.object().put("type", "content_block_delta").put("index", index);
+                        delta.putObject("delta").put("type", "text_delta").put("text", part);
+                        event(out, delta);
+                    }
+                } else {
+                    ObjectNode toolUse = blockStart.putObject("content_block");
+                    toolUse.put("type", "tool_use").put("id", block.path("id").asText()).put("name", block.path("name").asText());
+                    toolUse.putObject("input");
+                    event(out, blockStart);
+                    ObjectNode delta = Json.object().put("type", "content_block_delta").put("index", index);
+                    delta.putObject("delta").put("type", "input_json_delta").put("partial_json", block.path("input").toString());
+                    event(out, delta);
+                }
+                event(out, Json.object().put("type", "content_block_stop").put("index", index));
+                index++;
+            }
+            ObjectNode messageDelta = Json.object().put("type", "message_delta");
+            messageDelta.putObject("delta").put("stop_reason", m.path("stop_reason").asText()).putNull("stop_sequence");
+            messageDelta.putObject("usage").put("output_tokens", m.path("usage").path("output_tokens").asInt());
+            event(out, messageDelta);
+            event(out, Json.object().put("type", "message_stop"));
+            return out.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void event(StringBuilder out, ObjectNode data) {
+        out.append("event: ").append(data.path("type").asText()).append('\n')
+                .append("data: ").append(data).append("\n\n");
     }
 
     private Page chat(String text) throws Exception {
@@ -138,6 +199,7 @@ class AnthropicProviderTest {
         assertTrue(first.headers().containsKey("Anthropic-version"));
         assertTrue(first.headers().getFirst("anthropic-beta").contains(AnthropicProvider.FALLBACK_BETA));
         JsonNode body = first.body();
+        assertTrue(body.path("stream").asBoolean(), "streams by default");
         assertEquals("claude-opus-5-5", body.path("model").asText());
         assertEquals("ephemeral", body.path("system").path(0).path("cache_control").path("type").asText());
         assertEquals("medium", body.path("output_config").path("effort").asText());
@@ -162,6 +224,35 @@ class AnthropicProviderTest {
         assertEquals("tool_result", result.path("type").asText());
         assertEquals("toolu_1", result.path("tool_use_id").asText());
         assertTrue(result.path("content").toString().contains("demo"));
+    }
+
+    @Test
+    void streamsTextAsItArrives() throws Exception {
+        respond(200, message("msg_1", "end_turn", "[{\"type\":\"text\",\"text\":\"Hello from a stream!\"}]"));
+        List<String> deltas = new ArrayList<>();
+
+        LlmResponse response = provider.chat(
+                new LlmRequest("system", List.of(ChatMessage.user("hi")), List.of()), deltas::add);
+
+        assertEquals(List.of("Hello from", " a stream!"), deltas);
+        assertEquals("Hello from a stream!", response.message().getText());
+        assertEquals(LlmResponse.StopReason.END_TURN, response.stopReason());
+        assertEquals(120, response.inputTokens());
+        assertEquals(30, response.outputTokens());
+    }
+
+    @Test
+    void streamingCanBeTurnedOff() throws Exception {
+        provider.setStream(false);
+        respond(200, message("msg_1", "end_turn", "[{\"type\":\"text\",\"text\":\"All at once\"}]"));
+        List<String> deltas = new ArrayList<>();
+
+        LlmResponse response = provider.chat(
+                new LlmRequest("system", List.of(ChatMessage.user("hi")), List.of()), deltas::add);
+
+        assertTrue(deltas.isEmpty());
+        assertEquals("All at once", response.message().getText());
+        assertFalse(requests.get(0).body().path("stream").asBoolean(false));
     }
 
     @Test
