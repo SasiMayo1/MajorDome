@@ -180,8 +180,25 @@ Piattaforma:
       a ~50 s invece di vedere tutto a ~73 s
 - [ ] Streaming token per token anche per il provider Anthropic (ora riceve gli
       stessi eventi, ma il testo arriva in un pezzo solo)
-- [ ] Richieste non bloccanti: oggi un turno occupa un thread HTTP di Jenkins
-      per tutta la sua durata
+- [x] Richieste non bloccanti (2026-12-02): il turno gira su un pool di thread
+      del plugin (`ChatTurns`: 4 in parallelo, coda di 50, regolabili con le
+      proprietà di sistema `…ChatTurns.maxRunning` / `.maxQueued`) e la risposta
+      usa una richiesta asincrona (`AsyncContext`), quindi nessun thread HTTP di
+      Jenkins resta occupato. Altri effetti:
+  - il turno continua anche se l'utente cambia pagina: il widget si ricollega
+    (`GET /majordome/turnEvents?id=…&after=n`, ogni evento SSE ha un `id`) e
+    mostra il testo già scritto; un secondo messaggio mentre una risposta è in
+    corso riceve 409
+  - pulsante **Stop** (`POST /majordome/cancel`): interrompe la chiamata al
+    modello e la storia della conversazione resta valida
+  - ping SSE ogni 15 s, perché proxy e Jetty non chiudano la connessione mentre
+    un modello su CPU pensa
+  - Conferma/Rifiuta e `/history` non aspettano più la fine del turno in corso
+    (trascrizione e note hanno un lock proprio); una proposta si può confermare
+    già mentre il modello finisce di scrivere
+  - limite noto: con lo streaming OpenAI-compatible lo Stop è immediato, con una
+    chiamata non in streaming il thread finisce di leggere la risposta in
+    background (il risultato viene scartato)
 - [ ] Conversazioni persistenti per utente (`JENKINS_HOME/majordome/…`)
 - [ ] Budget token per utente e al mese, conteggio dei costi
 - [ ] Interfaccia in italiano e inglese
@@ -300,7 +317,7 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
 |---|---|
 | Prompt injection da log/commit che induce azioni | Write solo proposte, conferma umana, card con anteprima esatta |
 | Fuga di segreti verso il provider LLM | Redazione, niente lettura di credenziali, invio dei log disattivabile, modello self-hosted |
-| Richieste lunghe che bloccano i thread HTTP | Streaming/async in Fase 1, timeout, limite di iterazioni |
+| Richieste lunghe che bloccano i thread HTTP | Turni su un pool di thread del plugin e richieste asincrone (fatto), timeout, limite di iterazioni |
 | Costi | Budget per utente, contatori, modello configurabile |
 | Sovrapposizione con Concierge / MCP Server | Focus su azioni ampie con governance e su admin; valutare la collaborazione upstream |
 | Manutenzione su più versioni di Jenkins | Una sola baseline LTS, aggiornata ogni circa 6 mesi |

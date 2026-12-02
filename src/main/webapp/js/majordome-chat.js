@@ -73,16 +73,20 @@
   }
 
   /**
-   * POSTs and reads the reply as Server-Sent Events, calling onEvent(name, data) for each event.
-   * Resolves when the stream ends. Non-stream replies (HTTP errors) reject with their message.
+   * Reads a reply as Server-Sent Events (POST with a JSON body, or GET when body is undefined),
+   * calling onEvent(name, data, index) for each event. Resolves when the stream ends. Non-stream
+   * replies (HTTP errors) reject with their message.
    */
   function stream(path, body, onEvent) {
-    return fetch(endpoint + "/" + path, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: Object.assign({ "Content-Type": "application/json" }, crumbHeaders()),
-      body: JSON.stringify(body),
-    }).then(function (rsp) {
+    const opts = body === undefined
+      ? { method: "GET", credentials: "same-origin" }
+      : {
+          method: "POST",
+          credentials: "same-origin",
+          headers: Object.assign({ "Content-Type": "application/json" }, crumbHeaders()),
+          body: JSON.stringify(body),
+        };
+    return fetch(endpoint + "/" + path, opts).then(function (rsp) {
       const type = rsp.headers.get("Content-Type") || "";
       if (!rsp.ok || type.indexOf("text/event-stream") !== 0) {
         return rsp.json()
@@ -124,12 +128,16 @@
       buf = buf.slice(sep + 2);
       let name = "message";
       let data = "";
+      let index = -1;
       frame.split("\n").forEach(function (line) {
         if (line.indexOf("event:") === 0) {
           name = line.slice(6).trim();
         } else if (line.indexOf("data:") === 0) {
           data += line.slice(5).trim();
+        } else if (line.indexOf("id:") === 0) {
+          index = parseInt(line.slice(3).trim(), 10);
         }
+        // lines starting with ":" are keep-alive comments
       });
       if (data) {
         let parsed = null;
@@ -139,7 +147,7 @@
           parsed = null;
         }
         if (parsed) {
-          onEvent(name, parsed);
+          onEvent(name, parsed, index);
         }
       }
       sep = buf.indexOf("\n\n");
@@ -329,21 +337,53 @@
   // ---------- behaviour ----------
 
   let busy = false;
+  let turnId = null; // the reply being written, so Stop can name it
+
+  function setBusy(value) {
+    busy = value;
+    sendBtn.textContent = value ? "Stop" : "Send";
+    sendBtn.title = value ? "Stop writing this reply" : "";
+    sendBtn.classList.toggle("jenkins-button--primary", !value);
+    if (!value) {
+      turnId = null;
+    }
+  }
 
   function send() {
     const text = input.value.trim();
     if (!text || busy) {
       return;
     }
-    busy = true;
-    sendBtn.disabled = true;
     input.value = "";
     addMessage("user", text);
+    follow(function (onEvent) {
+      return stream("chatStream", { message: text, page: window.location.pathname }, onEvent);
+    });
+  }
+
+  function stop() {
+    sendBtn.disabled = true;
+    call("cancel", {})
+      .catch(function () {
+        // the reply may have just ended
+      })
+      .then(function () {
+        sendBtn.disabled = false;
+      });
+  }
+
+  /**
+   * Shows a reply as it is written. open(onEvent) starts the stream: a new message, or attaching
+   * again to a reply that was already being written when the page loaded.
+   */
+  function follow(open) {
+    setBusy(true);
     // The status line stays below everything the turn adds.
     const thinking = addMessage("thinking", "Thinking…");
     let bubble = null;
     let streamed = "";
     let finished = false;
+    let last = -1;
     const shown = {};
 
     function keepStatusLast() {
@@ -351,8 +391,7 @@
       scroll();
     }
     function done() {
-      busy = false;
-      sendBtn.disabled = false;
+      setBusy(false);
       input.focus();
     }
     function showProposal(p) {
@@ -362,8 +401,24 @@
       }
     }
 
-    stream("chatStream", { message: text, page: window.location.pathname }, function (event, data) {
+    let retries = 0;
+    function onEvent(event, data, index) {
+      if (index >= 0) {
+        if (index <= last) {
+          return; // already shown
+        }
+        last = index;
+      }
       switch (event) {
+        case "turn":
+          turnId = data.id;
+          break;
+        case "status":
+          if (data.state === "queued") {
+            thinking.textContent = "Waiting for a free slot…";
+            keepStatusLast();
+          }
+          break;
         case "text":
           streamed += data.delta;
           if (!bubble) {
@@ -402,29 +457,47 @@
         default:
           break;
       }
-    })
-      .then(function () {
-        if (!finished) {
-          thinking.remove();
-          addMessage("error", "The connection ended before the reply was complete. Reload the page to see the conversation.");
-        }
+    }
+
+    function ended() {
+      if (finished) {
         done();
-      })
-      .catch(function (e) {
-        thinking.remove();
-        addMessage("error", e.message);
-        done();
-      });
+        return undefined;
+      }
+      // The reply goes on on the server: attach again, from the last event we saw.
+      if (turnId && retries < 3) {
+        retries++;
+        return stream("turnEvents?id=" + encodeURIComponent(turnId) + "&after=" + last, undefined, onEvent)
+          .then(ended, failed);
+      }
+      thinking.remove();
+      addMessage("error", "The connection ended before the reply was complete. Reload the page to see the conversation.");
+      done();
+      return undefined;
+    }
+    function failed(e) {
+      thinking.remove();
+      addMessage("error", e.message);
+      done();
+    }
+
+    open(onEvent).then(ended, failed);
   }
 
   form.addEventListener("submit", (ev) => {
     ev.preventDefault();
-    send();
+    if (busy) {
+      stop();
+    } else {
+      send();
+    }
   });
   input.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) {
       ev.preventDefault();
-      send();
+      if (!busy) {
+        send();
+      }
     }
   });
   function clearLog() {
@@ -449,6 +522,12 @@
           addMessage("error", "The assistant is not configured yet. An administrator can set it up in Manage Jenkins → System → MajorDome.");
         }
         (h.entries || []).forEach(renderEntry);
+        if (h.turn && !busy) {
+          // A reply was being written when this page loaded (e.g. after navigating): follow it.
+          follow(function (onEvent) {
+            return stream("turnEvents?id=" + encodeURIComponent(h.turn) + "&after=-1", undefined, onEvent);
+          });
+        }
       })
       .catch(function (e) {
         addMessage("error", e.message);

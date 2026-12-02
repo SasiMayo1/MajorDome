@@ -44,7 +44,9 @@ Other plugins can add tools by extending `ReadTool` or `WriteTool` with `@Extens
 4. Grant **MajorDome/Use** to the users who may chat (administrators have it implicitly).
 
 The chat is available at `/majordome` and as a floating button on every page. Replies are streamed
-(Server-Sent Events), and the assistant knows which job or build page the user is looking at.
+(Server-Sent Events), and the assistant knows which job or build page the user is looking at. Replies
+are written on the plugin's own threads, not on Jenkins request threads: a reply keeps going when the
+user moves to another page, the chat picks it up again there, and **Stop** interrupts it.
 
 Configuration as Code:
 

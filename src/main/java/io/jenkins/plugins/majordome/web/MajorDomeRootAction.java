@@ -3,27 +3,30 @@ package io.jenkins.plugins.majordome.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.Extension;
+import hudson.Util;
 import hudson.model.RootAction;
 import io.jenkins.plugins.majordome.MajorDomeConfiguration;
 import io.jenkins.plugins.majordome.MajorDomePermissions;
 import io.jenkins.plugins.majordome.Messages;
 import io.jenkins.plugins.majordome.actions.ActionException;
-import io.jenkins.plugins.majordome.actions.PendingAction;
 import io.jenkins.plugins.majordome.agent.ChatService;
 import io.jenkins.plugins.majordome.agent.Conversation;
 import io.jenkins.plugins.majordome.agent.ConversationStore;
 import io.jenkins.plugins.majordome.agent.TranscriptEntry;
-import io.jenkins.plugins.majordome.agent.TurnListener;
-import io.jenkins.plugins.majordome.agent.TurnResult;
 import io.jenkins.plugins.majordome.llm.LlmException;
 import io.jenkins.plugins.majordome.util.Json;
+import jakarta.servlet.AsyncContext;
+import jakarta.servlet.AsyncEvent;
+import jakarta.servlet.AsyncListener;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.PrintWriter;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import jenkins.model.Jenkins;
+import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.StaplerProxy;
 import org.kohsuke.stapler.StaplerRequest2;
 import org.kohsuke.stapler.StaplerResponse2;
@@ -36,8 +39,6 @@ import org.kohsuke.stapler.verb.POST;
  */
 @Extension
 public class MajorDomeRootAction implements RootAction, StaplerProxy {
-
-    private static final Logger LOGGER = Logger.getLogger(MajorDomeRootAction.class.getName());
 
     @Override
     public String getIconFileName() {
@@ -66,117 +67,221 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
         return ConversationStore.get().forUser(Jenkins.getAuthentication2().getName());
     }
 
+    /**
+     * Runs one turn and answers with its outcome as JSON ({@code reply}, {@code proposals},
+     * {@code usage}). The turn runs in the background ({@link ChatTurns}); this request only waits for
+     * it, without holding a Jenkins request thread when the servlet container supports async requests.
+     */
     @POST
     public void doChat(StaplerRequest2 req, StaplerResponse2 rsp) throws IOException {
-        JsonNode body = readBody(req);
-        String message = body.path("message").asText("");
-        if (message.isBlank()) {
-            error(rsp, HttpServletResponse.SC_BAD_REQUEST, "Empty message");
-            return;
-        }
-        String page = body.path("page").asText(null);
-        try {
-            TurnResult turn = ChatService.fromConfiguration().chat(conversation(), message, page);
-            write(rsp, HttpServletResponse.SC_OK, turnJson(turn));
-        } catch (LlmException e) {
-            LOGGER.log(Level.FINE, "MajorDome model call failed", e);
-            error(rsp, HttpServletResponse.SC_BAD_GATEWAY, e.getMessage());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            error(rsp, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Interrupted");
+        ChatTurn turn = startTurn(req, rsp);
+        if (turn != null) {
+            attach(req, turn, -1, new JsonSink(rsp));
         }
     }
 
     /**
-     * Same turn as {@link #doChat}, streamed as Server-Sent Events over the POST response:
-     * {@code text} ({@code delta}), {@code tool} ({@code name}), {@code proposal}, then exactly one of
-     * {@code done} (the same JSON as {@code /chat}) or {@code error}. Errors found before the turn
-     * starts (empty message, not configured) are plain JSON with an HTTP error status, like {@code /chat}.
+     * Same turn as {@link #doChat}, streamed as Server-Sent Events over the POST response: {@code turn}
+     * ({@code id}), maybe {@code status} ({@code state: queued}), {@code text} ({@code delta}),
+     * {@code tool} ({@code name}), {@code proposal}, then exactly one of {@code done} (the same JSON as
+     * {@code /chat}) or {@code error}. Every event has an SSE {@code id}, its index, so a page can
+     * attach again with {@link #doTurnEvents}. Errors found before the turn starts (empty message, not
+     * configured, a turn already running) are plain JSON with an HTTP error status, like {@code /chat}.
      */
     @POST
     public void doChatStream(StaplerRequest2 req, StaplerResponse2 rsp) throws IOException {
+        ChatTurn turn = startTurn(req, rsp);
+        if (turn != null) {
+            attach(req, turn, -1, new SseSink(rsp));
+        }
+    }
+
+    /**
+     * The events of the user's turn {@code id} after index {@code after}, then the next ones live, as
+     * in {@link #doChatStream}. For a page that was reloaded while a reply was being written.
+     */
+    @GET
+    public void doTurnEvents(StaplerRequest2 req, StaplerResponse2 rsp, @QueryParameter String id, @QueryParameter String after)
+            throws IOException {
+        ChatTurn turn = ChatTurns.get().find(Jenkins.getAuthentication2().getName(), Util.fixEmptyAndTrim(id));
+        if (turn == null || Util.fixEmptyAndTrim(id) == null) {
+            error(rsp, HttpServletResponse.SC_NOT_FOUND, "This reply is no longer available.");
+            return;
+        }
+        int from;
+        try {
+            from = after == null || after.isBlank() ? -1 : Integer.parseInt(after.trim());
+        } catch (NumberFormatException e) {
+            from = -1;
+        }
+        attach(req, turn, from, new SseSink(rsp));
+    }
+
+    /** Stops the user's running turn, if any. */
+    @POST
+    public void doCancel(StaplerResponse2 rsp) throws IOException {
+        ChatTurns.get().cancel(Jenkins.getAuthentication2().getName());
+        write(rsp, HttpServletResponse.SC_OK, Json.object().put("status", "OK"));
+    }
+
+    /** Validates the request and starts the turn, or answers with an error and returns null. */
+    @CheckForNull
+    private static ChatTurn startTurn(StaplerRequest2 req, StaplerResponse2 rsp) throws IOException {
         JsonNode body = readBody(req);
         String message = body.path("message").asText("");
         if (message.isBlank()) {
             error(rsp, HttpServletResponse.SC_BAD_REQUEST, "Empty message");
-            return;
+            return null;
         }
         String page = body.path("page").asText(null);
-        ChatService service;
         try {
-            service = ChatService.fromConfiguration();
+            return ChatTurns.get().start(
+                    Jenkins.getAuthentication2(), ChatService.fromConfiguration(), conversation(), message, page);
         } catch (LlmException e) {
             error(rsp, HttpServletResponse.SC_BAD_GATEWAY, e.getMessage());
+        } catch (ChatTurns.BusyException e) {
+            error(rsp, HttpServletResponse.SC_CONFLICT, e.getMessage());
+        }
+        return null;
+    }
+
+    /**
+     * Sends the turn's events to {@code sink}. With async support the request thread is released at
+     * once and the turn's thread writes the response; otherwise this thread waits for the end.
+     */
+    private static void attach(StaplerRequest2 req, ChatTurn turn, int after, BaseSink sink) throws IOException {
+        sink.begin();
+        if (!req.isAsyncSupported()) {
+            turn.subscribe(after, sink);
+            sink.await();
             return;
         }
+        AsyncContext async = req.startAsync();
+        async.setTimeout(0); // the turn decides when the response ends; pings keep the connection alive
+        sink.onClose(() -> {
+            try {
+                async.complete();
+            } catch (IllegalStateException e) {
+                // already completed (the browser went away)
+            }
+        });
+        async.addListener(new AsyncListener() {
+            @Override
+            public void onComplete(AsyncEvent event) {
+                turn.unsubscribe(sink);
+            }
 
-        rsp.setStatus(HttpServletResponse.SC_OK);
-        rsp.setContentType("text/event-stream;charset=UTF-8");
-        rsp.setHeader("Cache-Control", "no-store");
-        rsp.setHeader("X-Accel-Buffering", "no"); // nginx: do not buffer the stream
-        EventStream events = new EventStream(rsp.getWriter());
-        try {
-            TurnResult turn = service.chat(conversation(), message, page, new TurnListener() {
-                @Override
-                public void onText(String delta) {
-                    events.send("text", Json.object().put("delta", delta));
-                }
+            @Override
+            public void onTimeout(AsyncEvent event) {
+                turn.unsubscribe(sink);
+                sink.close();
+            }
 
-                @Override
-                public void onToolStarted(String toolName) {
-                    events.send("tool", Json.object().put("name", toolName));
-                }
+            @Override
+            public void onError(AsyncEvent event) {
+                turn.unsubscribe(sink);
+                sink.close();
+            }
 
-                @Override
-                public void onProposal(PendingAction proposal) {
-                    events.send("proposal", proposalJson(proposal));
+            @Override
+            public void onStartAsync(AsyncEvent event) {}
+        });
+        turn.subscribe(after, sink);
+    }
+
+    /** A response that receives turn events. */
+    private abstract static class BaseSink implements ChatTurn.Sink {
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private final CountDownLatch done = new CountDownLatch(1);
+        private volatile Runnable onClose;
+
+        /** Sets status and headers, before anything is written. */
+        abstract void begin() throws IOException;
+
+        void onClose(Runnable action) {
+            onClose = action;
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                done.countDown();
+                Runnable action = onClose;
+                if (action != null) {
+                    action.run();
                 }
-            });
-            events.send("done", turnJson(turn));
-        } catch (LlmException e) {
-            LOGGER.log(Level.FINE, "MajorDome model call failed", e);
-            events.send("error", Json.object().put("error", e.getMessage()));
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            events.send("error", Json.object().put("error", "Interrupted"));
-        } catch (RuntimeException e) {
-            LOGGER.log(Level.WARNING, "MajorDome chat turn failed", e);
-            events.send("error", Json.object().put("error", "Unexpected error"));
+            }
+        }
+
+        void await() {
+            try {
+                done.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
-    /** Writes Server-Sent Events. If the browser went away, writes fail silently and the turn still completes. */
-    private static final class EventStream {
-        private final PrintWriter out;
+    /** Server-Sent Events. A failed write means the browser went away: the turn goes on without it. */
+    private static final class SseSink extends BaseSink {
+        private final StaplerResponse2 rsp;
+        private PrintWriter out;
 
-        EventStream(PrintWriter out) {
-            this.out = out;
+        SseSink(StaplerResponse2 rsp) {
+            this.rsp = rsp;
         }
 
-        synchronized void send(String event, JsonNode data) {
+        @Override
+        void begin() throws IOException {
+            rsp.setStatus(HttpServletResponse.SC_OK);
+            rsp.setContentType("text/event-stream;charset=UTF-8");
+            rsp.setHeader("Cache-Control", "no-store");
+            rsp.setHeader("X-Accel-Buffering", "no"); // nginx: do not buffer the stream
+            out = rsp.getWriter();
+        }
+
+        @Override
+        public void send(ChatTurn.Event event) throws IOException {
             // Json.write emits one line (newlines inside strings are escaped), as SSE data requires.
-            out.write("event: " + event + "\ndata: " + Json.write(data) + "\n\n");
+            write("id: " + event.index() + "\nevent: " + event.name() + "\ndata: " + Json.write(event.data()) + "\n\n");
+        }
+
+        @Override
+        public void ping() throws IOException {
+            write(": ping\n\n");
+        }
+
+        private void write(String s) throws IOException {
+            out.write(s);
             out.flush();
+            if (out.checkError()) {
+                throw new IOException("The browser closed the stream");
+            }
         }
     }
 
-    private static ObjectNode turnJson(TurnResult turn) {
-        ObjectNode out = Json.object();
-        out.put("reply", turn.reply());
-        ArrayNode proposals = out.putArray("proposals");
-        for (PendingAction p : turn.proposals()) {
-            proposals.add(proposalJson(p));
-        }
-        out.putObject("usage").put("inputTokens", turn.inputTokens()).put("outputTokens", turn.outputTokens());
-        return out;
-    }
+    /** The outcome only, as the JSON of {@code /chat}. */
+    private static final class JsonSink extends BaseSink {
+        private final StaplerResponse2 rsp;
 
-    private static ObjectNode proposalJson(PendingAction p) {
-        return Json.object()
-                .put("id", p.id())
-                .put("tool", p.toolName())
-                .put("preview", p.preview())
-                .put("expiresAt", p.expiresAt().toString());
+        JsonSink(StaplerResponse2 rsp) {
+            this.rsp = rsp;
+        }
+
+        @Override
+        void begin() {}
+
+        @Override
+        public void send(ChatTurn.Event event) throws IOException {
+            if (event.name().equals("done")) {
+                write(rsp, HttpServletResponse.SC_OK, event.data());
+            } else if (event.name().equals("error")) {
+                write(rsp, HttpServletResponse.SC_BAD_GATEWAY, event.data());
+            }
+        }
+
+        @Override
+        public void ping() {}
     }
 
     @POST
@@ -207,6 +312,7 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
     @POST
     public void doReset(StaplerResponse2 rsp) throws IOException {
         String userId = Jenkins.getAuthentication2().getName();
+        ChatTurns.get().cancel(userId); // the reset waits for the turn to let go of the conversation
         ConversationStore.get().reset(userId);
         io.jenkins.plugins.majordome.actions.PendingActionStore.get().discardAllFor(userId);
         write(rsp, HttpServletResponse.SC_OK, Json.object().put("status", "OK"));
@@ -217,6 +323,10 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
     public void doHistory(StaplerResponse2 rsp) throws IOException {
         ObjectNode out = Json.object();
         out.put("ready", MajorDomeConfiguration.get().isReady());
+        ChatTurn running = ChatTurns.get().find(Jenkins.getAuthentication2().getName(), null);
+        if (running != null) {
+            out.put("turn", running.getId()); // a reply is being written: the page can attach to it
+        }
         ArrayNode entries = out.putArray("entries");
         for (TranscriptEntry e : conversation().getTranscript()) {
             ObjectNode o = entries.addObject();

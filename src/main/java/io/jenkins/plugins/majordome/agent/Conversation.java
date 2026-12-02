@@ -5,10 +5,12 @@ import io.jenkins.plugins.majordome.llm.ChatMessage;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 /**
- * One user's conversation. Callers synchronize on the instance for the whole duration of a turn
- * or decision, so a user cannot run two turns in parallel on the same history.
+ * One user's conversation. Turns synchronize on the instance for their whole duration, so a user
+ * cannot run two turns in parallel on the same model history. The transcript and the notes have their
+ * own locks, so reading the transcript or confirming a proposal never waits for a running turn.
  */
 public final class Conversation {
 
@@ -19,6 +21,8 @@ public final class Conversation {
     private String providerFingerprint;
     private final List<ChatMessage> messages = new ArrayList<>();
     private final List<TranscriptEntry> transcript = new ArrayList<>();
+    /** Proposals of the running turn, not yet in the transcript. Guarded by {@code transcript}. */
+    private final List<TranscriptEntry> staged = new ArrayList<>();
     /** Facts the model must learn on the next turn, e.g. outcomes of confirmed actions. */
     private final List<String> notes = new ArrayList<>();
 
@@ -30,8 +34,10 @@ public final class Conversation {
         return userId;
     }
 
-    public synchronized List<TranscriptEntry> getTranscript() {
-        return List.copyOf(transcript);
+    public List<TranscriptEntry> getTranscript() {
+        synchronized (transcript) {
+            return List.copyOf(transcript);
+        }
     }
 
     List<ChatMessage> messages() {
@@ -39,26 +45,54 @@ public final class Conversation {
     }
 
     void addTranscript(TranscriptEntry entry) {
-        transcript.add(entry);
-        if (transcript.size() > MAX_TRANSCRIPT) {
-            transcript.subList(0, transcript.size() - MAX_TRANSCRIPT).clear();
+        synchronized (transcript) {
+            transcript.add(entry);
+            if (transcript.size() > MAX_TRANSCRIPT) {
+                transcript.subList(0, transcript.size() - MAX_TRANSCRIPT).clear();
+            }
+        }
+    }
+
+    /**
+     * A proposal made by the running turn. It joins the transcript when the turn ends (after the reply
+     * that explains it), but the user can already confirm it, so {@link #proposal} finds it meanwhile.
+     */
+    void stageProposal(TranscriptEntry entry) {
+        synchronized (transcript) {
+            staged.add(entry);
+        }
+    }
+
+    /** Moves the proposals of the turn into the transcript, in order. */
+    void postStagedProposals() {
+        synchronized (transcript) {
+            for (TranscriptEntry entry : staged) {
+                addTranscript(entry);
+            }
+            staged.clear();
         }
     }
 
     Optional<TranscriptEntry> proposal(String actionId) {
-        return transcript.stream()
-                .filter(e -> actionId.equals(e.getActionId()))
-                .findFirst();
+        synchronized (transcript) {
+            return Stream.concat(transcript.stream(), staged.stream())
+                    .filter(e -> actionId.equals(e.getActionId()))
+                    .findFirst();
+        }
     }
 
     void addNote(String note) {
-        notes.add(note);
+        synchronized (notes) {
+            notes.add(note);
+        }
     }
 
     List<String> drainNotes() {
-        List<String> out = List.copyOf(notes);
-        notes.clear();
-        return out;
+        synchronized (notes) {
+            List<String> out = List.copyOf(notes);
+            notes.clear();
+            return out;
+        }
     }
 
     /** Clears the model history when the provider changed: native message copies are not portable. */
@@ -69,10 +103,16 @@ public final class Conversation {
         providerFingerprint = fingerprint;
     }
 
+    /** Called with the conversation locked, so no turn is running. */
     void clear() {
         messages.clear();
-        transcript.clear();
-        notes.clear();
+        synchronized (transcript) {
+            transcript.clear();
+            staged.clear();
+        }
+        synchronized (notes) {
+            notes.clear();
+        }
     }
 
     /**
