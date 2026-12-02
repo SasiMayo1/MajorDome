@@ -98,6 +98,17 @@ class ChatTurnsTest {
         assertTrue(turn.isFinished(), "turn did not finish");
     }
 
+    /**
+     * A client for the chat API, signed in as dev, without JavaScript. With JavaScript the page shown
+     * after login runs the chat script, which follows the running turn's event stream, and HtmlUnit
+     * waits about 20 s for it to finish.
+     */
+    private JenkinsRule.WebClient apiClient() throws Exception {
+        JenkinsRule.WebClient wc = j.createWebClient();
+        wc.getOptions().setJavaScriptEnabled(false);
+        return wc.login("dev");
+    }
+
     private Page post(JenkinsRule.WebClient wc, String path, String json) throws Exception {
         WebRequest req = new WebRequest(new URL(j.getURL(), path), HttpMethod.POST);
         req.setAdditionalHeader("Content-Type", "application/json");
@@ -114,7 +125,7 @@ class ChatTurnsTest {
         assertTrue(model.entered.await(10, TimeUnit.SECONDS));
 
         assertThrows(ChatTurns.BusyException.class, () -> startAsDev("again"));
-        JenkinsRule.WebClient wc = j.createWebClient().login("dev").withThrowExceptionOnFailingStatusCode(false);
+        JenkinsRule.WebClient wc = apiClient().withThrowExceptionOnFailingStatusCode(false);
         Page page = post(wc, "majordome/chatStream", "{\"message\":\"again\"}");
         assertEquals(409, page.getWebResponse().getStatusCode());
 
@@ -128,7 +139,7 @@ class ChatTurnsTest {
         ChatTurn turn = startAsDev("hi");
         assertTrue(model.entered.await(10, TimeUnit.SECONDS));
 
-        JenkinsRule.WebClient wc = j.createWebClient().login("dev");
+        JenkinsRule.WebClient wc = apiClient();
         JsonNode history = Json.parse(wc.goTo("majordome/history", "application/json").getWebResponse().getContentAsString());
         assertEquals(turn.getId(), history.path("turn").asText(), "the history names the running turn");
         assertEquals("USER", history.path("entries").path(0).path("kind").asText(), "read without waiting for the turn");
@@ -148,7 +159,7 @@ class ChatTurnsTest {
         JsonNode after = Json.parse(wc.goTo("majordome/history", "application/json").getWebResponse().getContentAsString());
         assertTrue(after.path("turn").isMissingNode(), "no running turn any more");
 
-        JenkinsRule.WebClient other = j.createWebClient().login("dev").withThrowExceptionOnFailingStatusCode(false);
+        JenkinsRule.WebClient other = apiClient().withThrowExceptionOnFailingStatusCode(false);
         assertEquals(404, other.goTo("majordome/turnEvents?id=nope&after=-1", "application/json").getWebResponse().getStatusCode());
     }
 
@@ -158,7 +169,7 @@ class ChatTurnsTest {
         ChatTurn turn = startAsDev("hi");
         assertTrue(model.entered.await(10, TimeUnit.SECONDS));
 
-        JenkinsRule.WebClient wc = j.createWebClient().login("dev");
+        JenkinsRule.WebClient wc = apiClient();
         post(wc, "majordome/cancel", "{}");
         awaitFinished(turn);
         String events = wc.goTo("majordome/turnEvents?id=" + turn.getId() + "&after=-1", "text/event-stream").getWebResponse().getContentAsString();
@@ -177,7 +188,7 @@ class ChatTurnsTest {
         FreeStyleProject app = j.createFreeStyleProject("app");
         model.gate = new CountDownLatch(0);
         script.toolCall("trigger_build", "{\"job\":\"app\"}").text("Proposed.").text("Later answer");
-        JenkinsRule.WebClient wc = j.createWebClient().login("dev");
+        JenkinsRule.WebClient wc = apiClient();
         JsonNode first = Json.parse(post(wc, "majordome/chat", "{\"message\":\"build app\"}").getWebResponse().getContentAsString());
         String actionId = first.path("proposals").path(0).path("id").asText();
 
