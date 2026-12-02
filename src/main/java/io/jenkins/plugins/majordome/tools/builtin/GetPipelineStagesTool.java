@@ -25,8 +25,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import jenkins.model.Jenkins;
 import org.jenkinsci.plugins.workflow.actions.ErrorAction;
 import org.jenkinsci.plugins.workflow.actions.LabelAction;
@@ -49,9 +51,11 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException;
  * optional = true}): every Pipeline class is referenced from this class only.
  */
 @Extension(optional = true)
-public class GetPipelineStagesTool extends ReadTool {
+public class GetPipelineStagesTool extends ReadTool implements FailedStages {
 
     static final int MAX_STAGES = 100;
+    static final int MAX_FAILED_STAGES = 5;
+    private static final Set<String> PROBLEMS = Set.of("FAILED", "ABORTED", "UNSTABLE");
     static final int MAX_NODES_SCANNED = 50_000;
     static final int STEP_LOG_TAIL_LINES = 30;
     static final int STEP_LOG_TAIL_BYTES = 16_000;
@@ -90,16 +94,88 @@ public class GetPipelineStagesTool extends ReadTool {
     public String execute(JsonNode args) throws Exception {
         Job<?, ?> job = Lookup.job(Args.requireString(args, "job"));
         Run<?, ?> run = Lookup.run(job, Args.optInt(args, "number"));
-        if (!(run instanceof FlowExecutionOwner.Executable executable)) {
+        if (!(run instanceof FlowExecutionOwner.Executable)) {
             throw new ToolException("'" + job.getFullName() + "' is not a Pipeline job: it has no stages");
         }
-        FlowExecutionOwner owner = executable.asFlowExecutionOwner();
-        FlowExecution execution = owner == null ? null : owner.getOrNull();
+        FlowExecution execution = execution(run);
         if (execution == null) {
             throw new ToolException("The Pipeline of build #" + run.getNumber() + " is not available (it may not have started)");
         }
+        Graph graph = scan(execution);
 
-        // One pass over the graph: block ends by start id, and the worst warning inside each block.
+        ObjectNode out = Json.object();
+        out.put("job", job.getFullName());
+        ObjectNode build = out.putObject("build");
+        build.setAll(BuildInfo.summary(run));
+        ArrayNode stages = out.putArray("stages");
+        boolean logs = MajorDomeConfiguration.get().isAllowBuildLogs();
+        for (FlowNode start : graph.stageStarts()) {
+            if (stages.size() >= MAX_STAGES) {
+                out.put("stagesOmitted", graph.stageStarts().size() - MAX_STAGES);
+                break;
+            }
+            stages.add(stage(start, graph, execution, logs));
+        }
+        if (graph.stageStarts().isEmpty()) {
+            out.put("note", "This Pipeline has no stages: use the build log instead.");
+        }
+        if (graph.partial()) {
+            out.put("note", "The Pipeline graph is very large: only part of it was scanned.");
+        }
+        return Json.write(out);
+    }
+
+    @Override
+    @CheckForNull
+    public ArrayNode failedStages(Run<?, ?> run) {
+        FlowExecution execution = execution(run);
+        if (execution == null) {
+            return null;
+        }
+        Graph graph = scan(execution);
+        boolean logs = MajorDomeConfiguration.get().isAllowBuildLogs();
+        List<FlowNode> starts = new ArrayList<>();
+        List<ObjectNode> details = new ArrayList<>();
+        for (FlowNode start : graph.stageStarts()) {
+            ObjectNode s = stage(start, graph, execution, logs);
+            if (PROBLEMS.contains(s.path("status").asText())) {
+                starts.add(start);
+                details.add(s);
+            }
+        }
+        // A failure inside a parallel branch also fails the stage around it: report only where it happened.
+        Set<String> enclosingProblems = new HashSet<>();
+        for (FlowNode start : starts) {
+            for (BlockStartNode enclosing : start.getEnclosingBlocks()) {
+                enclosingProblems.add(enclosing.getId());
+            }
+        }
+        ArrayNode out = Json.MAPPER.createArrayNode();
+        for (int i = 0; i < starts.size() && out.size() < MAX_FAILED_STAGES; i++) {
+            if (!enclosingProblems.contains(starts.get(i).getId())) {
+                ObjectNode s = details.get(i);
+                s.remove("startTime");
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /** What one pass over the flow graph tells us. */
+    private record Graph(
+            List<FlowNode> stageStarts, Map<String, BlockEndNode<?>> ends, Map<String, Result> warnings, boolean partial) {}
+
+    @CheckForNull
+    private static FlowExecution execution(Run<?, ?> run) {
+        if (!(run instanceof FlowExecutionOwner.Executable executable)) {
+            return null;
+        }
+        FlowExecutionOwner owner = executable.asFlowExecutionOwner();
+        return owner == null ? null : owner.getOrNull();
+    }
+
+    /** One pass over the graph: stage starts in order, block ends by start id, the worst warning inside each block. */
+    private static Graph scan(FlowExecution execution) {
         Map<String, BlockEndNode<?>> ends = new HashMap<>();
         Map<String, Result> warnings = new HashMap<>();
         List<FlowNode> stageStarts = new ArrayList<>();
@@ -124,27 +200,7 @@ public class GetPipelineStagesTool extends ReadTool {
             }
         }
         stageStarts.sort(Comparator.comparingLong(GetPipelineStagesTool::order));
-
-        ObjectNode out = Json.object();
-        out.put("job", job.getFullName());
-        ObjectNode build = out.putObject("build");
-        build.setAll(BuildInfo.summary(run));
-        ArrayNode stages = out.putArray("stages");
-        boolean logs = MajorDomeConfiguration.get().isAllowBuildLogs();
-        for (FlowNode start : stageStarts) {
-            if (stages.size() >= MAX_STAGES) {
-                out.put("stagesOmitted", stageStarts.size() - MAX_STAGES);
-                break;
-            }
-            stages.add(stage(start, ends.get(start.getId()), warnings.get(start.getId()), execution, logs));
-        }
-        if (stageStarts.isEmpty()) {
-            out.put("note", "This Pipeline has no stages: use the build log instead.");
-        }
-        if (partial) {
-            out.put("note", "The Pipeline graph is very large: only part of it was scanned.");
-        }
-        return Json.write(out);
+        return new Graph(stageStarts, ends, warnings, partial);
     }
 
     /** A stage body, or a parallel branch. */
@@ -175,8 +231,9 @@ public class GetPipelineStagesTool extends ReadTool {
         }
     }
 
-    private static ObjectNode stage(
-            FlowNode start, @CheckForNull BlockEndNode<?> end, @CheckForNull Result warning, FlowExecution execution, boolean logs) {
+    private static ObjectNode stage(FlowNode start, Graph graph, FlowExecution execution, boolean logs) {
+        BlockEndNode<?> end = graph.ends().get(start.getId());
+        Result warning = graph.warnings().get(start.getId());
         ObjectNode s = Json.object();
         s.put("name", name(start));
         if (isBranch(start)) {

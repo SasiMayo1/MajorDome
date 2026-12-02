@@ -167,8 +167,13 @@ Tool utente:
       fine del suo output; dipendenza **opzionale** da `workflow-api`, il tool non
       viene caricato senza Pipeline), artifact con link (`list_artifacts`, rispetta
       il permesso Run/Artifacts quando è attivo)
-- [ ] `diagnose_build` potrebbe includere lo stage fallito per le pipeline (oggi
-      il modello deve chiamare anche `get_pipeline_stages`)
+- [x] `diagnose_build` include gli stage falliti delle pipeline (2026-12-02):
+      campo `failedStages` con stage o branch parallelo, dove sta (`inside`),
+      stato (FAILED, ABORTED, UNSTABLE), errore, step fallito e fine del suo output
+      (solo se l'invio dei log è attivo). Riporta solo dove è successo, non gli
+      stage esterni in cui il fallimento si è propagato; al massimo 5. Nessuna
+      dipendenza da Pipeline: `diagnose_build` trova `get_pipeline_stages`
+      attraverso l'interfaccia `FailedStages`, e senza Pipeline il campo manca
 - [x] Scrittura (dalla Fase 0): avvio build con parametri (`trigger_build`),
       abort (`abort_build`), enable/disable job (`set_job_enabled`)
 - [ ] Scrittura: replay/rebuild

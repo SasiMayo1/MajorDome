@@ -18,6 +18,8 @@ import hudson.tasks.junit.JUnitResultArchiver;
 import io.jenkins.plugins.majordome.MajorDomeConfiguration;
 import io.jenkins.plugins.majordome.util.Json;
 import jenkins.model.Jenkins;
+import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
+import org.jenkinsci.plugins.workflow.job.WorkflowJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jvnet.hudson.test.FakeChangeLogSCM;
@@ -109,6 +111,43 @@ class DiagnoseBuildToolTest {
         assertTrue(errors.contains("cannot find symbol: class FooService"), errors);
         assertFalse(errors.contains("compiling module core"), errors);
         assertFalse(out.toString().contains("s3cr3t-value-123"), "secrets are redacted");
+        assertTrue(out.path("failedStages").isMissingNode(), "a freestyle build has no stages");
+    }
+
+    @Test
+    void pointsAtTheStageThatFailedInAPipeline() throws Exception {
+        WorkflowJob p = j.createProject(WorkflowJob.class, "pipe");
+        p.setDefinition(new CpsFlowDefinition("""
+                stage('Build') { echo 'compiling' }
+                stage('Lint') { unstable 'lint warnings' }
+                stage('Test') {
+                  parallel linux: { echo 'linux ok' },
+                           windows: {
+                             echo 'deploy token=s3cr3t-value-123'
+                             error 'tests failed on windows'
+                           }
+                }
+                stage('Deploy') { echo 'never runs' }
+                """, true));
+        j.buildAndAssertStatus(Result.FAILURE, p);
+
+        JsonNode failed = diagnose("{\"job\":\"pipe\"}").path("failedStages");
+        assertEquals(2, failed.size(), failed.toString());
+        assertEquals("Lint", failed.path(0).path("name").asText());
+        assertEquals("UNSTABLE", failed.path(0).path("status").asText());
+        // Only the branch where it happened, not the 'Test' stage the failure propagated to.
+        JsonNode windows = failed.path(1);
+        assertEquals("windows", windows.path("name").asText());
+        assertEquals("Test", windows.path("inside").asText());
+        assertEquals("FAILED", windows.path("status").asText());
+        assertEquals("error", windows.path("failedStep").asText());
+        assertTrue(windows.path("error").asText().contains("tests failed on windows"), windows.toString());
+        assertFalse(failed.toString().contains("s3cr3t-value-123"), "secrets are redacted");
+
+        MajorDomeConfiguration.get().setAllowBuildLogs(false);
+        JsonNode noLogs = diagnose("{\"job\":\"pipe\"}").path("failedStages");
+        assertEquals("error", noLogs.path(1).path("failedStep").asText(), "the stage is still named");
+        assertFalse(noLogs.toString().contains("failedStepOutput"), "but not its output");
     }
 
     @Test

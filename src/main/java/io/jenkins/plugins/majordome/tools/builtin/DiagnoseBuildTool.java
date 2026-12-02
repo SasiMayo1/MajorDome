@@ -12,6 +12,7 @@ import hudson.tasks.junit.CaseResult;
 import hudson.tasks.test.AbstractTestResultAction;
 import hudson.tasks.test.TestResult;
 import io.jenkins.plugins.majordome.MajorDomeConfiguration;
+import io.jenkins.plugins.majordome.tools.AgentTool;
 import io.jenkins.plugins.majordome.tools.Args;
 import io.jenkins.plugins.majordome.tools.Lookup;
 import io.jenkins.plugins.majordome.tools.ReadTool;
@@ -56,8 +57,9 @@ public class DiagnoseBuildTool extends ReadTool {
     @Override
     public String getDescription() {
         return "Explain a build in one call: result, how long the job has been failing, the last successful"
-                + " build, commits since then, failing tests (new vs. already failing) and the error lines of"
-                + " the log (secrets redacted). Defaults to the last completed build.";
+                + " build, commits since then, for a Pipeline the stage that failed and its failing step,"
+                + " failing tests (new vs. already failing) and the error lines of the log (secrets redacted)."
+                + " Defaults to the last completed build.";
     }
 
     @Override
@@ -94,6 +96,7 @@ public class DiagnoseBuildTool extends ReadTool {
         build.put("displayName", run.getDisplayName());
 
         history(run, out);
+        failedStages(run, out);
         tests(run, out);
         if (MajorDomeConfiguration.get().isAllowBuildLogs()) {
             log(run, out);
@@ -151,6 +154,27 @@ public class DiagnoseBuildTool extends ReadTool {
         if (unsuccessful && firstOfStreak != null) {
             out.put("unsuccessfulSince", firstOfStreak.getNumber());
             out.put("unsuccessfulBuildsInARow", run.getNumber() - firstOfStreak.getNumber() + 1);
+        }
+    }
+
+    /**
+     * For a Pipeline, the stages where it went wrong. Found through {@link FailedStages} among the tools, so
+     * that this class never links against Pipeline: without it nothing is added.
+     */
+    private static void failedStages(Run<?, ?> run, ObjectNode out) {
+        for (AgentTool tool : AgentTool.all()) {
+            if (tool instanceof FailedStages source) {
+                ArrayNode failed;
+                try {
+                    failed = source.failedStages(run);
+                } catch (RuntimeException e) {
+                    return; // a bonus: the rest of the diagnosis still stands
+                }
+                if (failed != null && !failed.isEmpty()) {
+                    out.set("failedStages", failed);
+                }
+                return;
+            }
         }
     }
 
