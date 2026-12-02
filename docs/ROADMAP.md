@@ -176,7 +176,15 @@ Tool utente:
       attraverso l'interfaccia `FailedStages`, e senza Pipeline il campo manca
 - [x] Scrittura (dalla Fase 0): avvio build con parametri (`trigger_build`),
       abort (`abort_build`), enable/disable job (`set_job_enabled`)
-- [ ] Scrittura: replay/rebuild
+- [x] Scrittura: rebuild (2026-12-02), `rebuild_build`: nuova build con i
+      parametri di una build precedente (di default l'ultima completata). La card
+      di conferma mostra i valori; i parametri password e i file **non** vengono
+      copiati e tornano al default, i parametri che il job non definisce più
+      vengono segnalati e scartati, quelli nuovi prendono il default. Serve
+      Job/Build
+- [ ] Pipeline: "restart from stage" della Declarative (dipendenza opzionale da
+      `pipeline-model-definition`). Il **replay con script modificato non si
+      farà**: è esecuzione di Groovy arbitrario (vedi Fase 2, Script Console)
 - [x] Caso d'uso guida: **"perché è fallita questa build?"** (log + test +
       changeset + confronto con l'ultima build riuscita): tool `diagnose_build`
       che mette insieme tutto in una chiamata (ultima build riuscita, da quante
