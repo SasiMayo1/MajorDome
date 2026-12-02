@@ -66,10 +66,14 @@ unclassified:
 Requires JDK 21 and Maven 3.9+.
 
 ```bash
-mvn verify        # build + tests
+mvn verify        # build + tests (add -DforkCount=3 to run test classes in parallel)
 mvn hpi:run       # Jenkins with the plugin at http://localhost:8080/jenkins/
 mvn test -Pbenchmark -Dmajordome.benchmark.model=qwen2.5:3b   # tool-calling benchmark, see docs/BENCHMARK.md
 ```
+
+On Windows, build inside WSL from a clone in the Linux filesystem (e.g. `~/src/MajorDome`), not from
+`/mnt/c`: Jenkins tests touch thousands of small files, and across the Windows filesystem the build
+is several times slower.
 
 ## License
 

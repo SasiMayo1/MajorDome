@@ -148,6 +148,12 @@ Ambiente di sviluppo (promemoria):
   `JAVA_HOME`, `MAVEN_ARGS` (repository locale), `OLLAMA_MODELS`, `OLLAMA_HOST` e
   `OLLAMA_CONTEXT_LENGTH=16384`. Poi: `mvn verify` nella cartella del progetto,
   `ollama serve` per il modello locale
+- [x] Build più veloce (2026-12-02): la copia di lavoro è ora **dentro WSL**,
+      `~/src/MajorDome` (VS Code con l'estensione WSL). Da `/mnt/c` ogni accesso
+      ai file passa per il filesystem di Windows. `mvn verify` completo:
+      ~25 min su `/mnt/c` → 4 min 23 s in WSL → **1 min 47 s** con
+      `-DforkCount=3` e `ChatTurnsTest` corretto (faceva login con JavaScript e
+      HtmlUnit aspettava ~20 s lo stream della chat, a ogni test)
 
 ### Fase 1 — MVP per sviluppatori e operatori (2–3 settimane)
 Tool utente:
