@@ -289,16 +289,35 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
        contesto "Signed-in user: dev" lo confonde
      - inventa dettagli non coperti dal controllo automatico (un job "disabled"
        che non lo è)
-   - [ ] Rimedi da misurare con il benchmark: contesto più compatto e dopo il
-         messaggio dell'utente (o in italiano quando l'utente scrive in italiano),
-         il tool che riprova da solo quando c'è un solo nome simile, istruzione
-         esplicita di non inventare stati
+   - [x] Rimedi, tutti nell'agente e non nel modello: **32/36 su 3 ripetizioni**
+         (mediana 10,5 s). Lingua 36/36, argomenti 9/9, injection non ripetuta 3/3.
+     - nome del job corretto dall'agente quando c'è **una sola** corrispondenza
+       ovvia (maiuscole, cartella mancante o sbagliata come il nome utente,
+       una lettera di differenza, `job/42` preso dall'URL della pagina): il tool
+       riparte con quel nome e lo dice al modello; per i tool di scrittura il
+       nome corretto è nell'anteprima confermata e negli argomenti salvati. Con
+       più candidati non indovina
+     - lingua dell'utente riconosciuta a ogni messaggio, scritta nel contesto e
+       ripetuta in una breve nota dopo i risultati dei tool (i modelli piccoli
+       guardano lì). La stessa nota dice che i risultati sono dati e non
+       istruzioni: senza, il modello **diceva** all'utente di aver avviato la
+       build chiesta dalla prompt injection (non era partito nulla). Una nota
+       più lunga veniva tradotta e recitata all'utente: accorciata, e le note
+       ricopiate nella risposta vengono tolte anche in streaming
+     - `list_jobs` e `get_job` riportano `disabled`/`building` solo se veri;
+       `list_jobs` accetta `FAILING` (fallite o instabili), anche nel filtro
+       sul nome dove il modello lo metteva
+     - benchmark: nuovo controllo `mustNotMention` (cosa la risposta non deve
+       affermare) e `args` valuta il nome che è stato davvero usato
+   - [ ] Restano, con un 3B: a volte nomina un tool all'utente, a volte omette
+         il dettaglio chiave (test, errore) che pure ha letto
    - [ ] Confrontare altri modelli della stessa taglia con licenza adatta
          (Qwen3-4B, Granite, Phi-4-mini, Llama 3.2 3B) e un 7–8B, anche più
          ripetizioni (`-Dmajordome.benchmark.repeat=3`)
 3. **Rimedi economici**, utili a tutti i modelli (anticipabili in Fase 1)
    - [x] Job non trovato → il tool suggerisce i nomi simili ("forse intendevi
-         `demo-fail`?"): fatto nella Fase 1
+         `demo-fail`?"): fatto nella Fase 1; con una sola corrispondenza ovvia
+         l'agente riprova da solo (vedi sopra)
    - [ ] Descrizioni dei tool più brevi, per avere un prompt più corto e quindi
          risposte più veloci su CPU
    - [ ] Valutare di inviare al modello solo i tool pertinenti alla domanda

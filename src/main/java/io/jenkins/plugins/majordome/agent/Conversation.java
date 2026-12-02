@@ -2,6 +2,7 @@ package io.jenkins.plugins.majordome.agent;
 
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import io.jenkins.plugins.majordome.llm.ChatMessage;
+import io.jenkins.plugins.majordome.util.Language;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,8 @@ public final class Conversation {
     private final List<TranscriptEntry> staged = new ArrayList<>();
     /** Facts the model must learn on the next turn, e.g. outcomes of confirmed actions. */
     private final List<String> notes = new ArrayList<>();
+    /** The language the user writes in, from the last message where it was clear. */
+    private String language;
 
     Conversation(String userId) {
         this.userId = userId;
@@ -103,8 +106,22 @@ public final class Conversation {
         providerFingerprint = fingerprint;
     }
 
+    /**
+     * The user's language after {@code text}: the language of {@code text} when it is clear, otherwise
+     * the one seen earlier ("ok", "sì" say little). Null if never clear. Called with the conversation locked.
+     */
+    @CheckForNull
+    String updateLanguage(String text) {
+        String detected = Language.detect(text);
+        if (detected != null) {
+            language = detected;
+        }
+        return language;
+    }
+
     /** Called with the conversation locked, so no turn is running. */
     void clear() {
+        language = null;
         messages.clear();
         synchronized (transcript) {
             transcript.clear();

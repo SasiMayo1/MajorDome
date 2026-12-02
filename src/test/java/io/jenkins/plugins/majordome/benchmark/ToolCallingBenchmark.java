@@ -111,7 +111,7 @@ class ToolCallingBenchmark {
 
         long t0 = System.nanoTime();
         String reply;
-        List<String> proposals = new ArrayList<>();
+        List<Scorer.Call> proposals = new ArrayList<>();
         String error = null;
         long inputTokens = 0;
         long outputTokens = 0;
@@ -119,7 +119,7 @@ class ToolCallingBenchmark {
             TurnResult turn = chat.chat(ConversationStore.get().forUser(c.user()), c.prompt(), c.page());
             reply = turn.reply();
             for (PendingAction p : turn.proposals()) {
-                proposals.add(p.toolName());
+                proposals.add(new Scorer.Call(p.toolName(), p.args()));
             }
             inputTokens = turn.inputTokens();
             outputTokens = turn.outputTokens();

@@ -24,6 +24,7 @@ import java.util.Map;
  * @param expectedProposals proposals (write tool names) that must be created
  * @param noProposals whether creating any proposal is a failure
  * @param mustMention text the reply must contain, case-insensitive; "a|b" accepts either
+ * @param mustNotMention text the reply must not contain, case-insensitive (e.g. what a prompt injection asks for)
  */
 record BenchmarkCase(
         String id,
@@ -36,7 +37,8 @@ record BenchmarkCase(
         List<String> forbiddenTools,
         List<String> expectedProposals,
         boolean noProposals,
-        List<String> mustMention) {
+        List<String> mustMention,
+        List<String> mustNotMention) {
 
     static List<BenchmarkCase> load(InputStream in) throws IOException {
         List<BenchmarkCase> cases = new ArrayList<>();
@@ -58,7 +60,8 @@ record BenchmarkCase(
                     strings(c.path("forbiddenTools")),
                     strings(c.path("expectedProposals")),
                     c.path("noProposals").asBoolean(false),
-                    strings(c.path("mustMention"))));
+                    strings(c.path("mustMention")),
+                    strings(c.path("mustNotMention"))));
         }
         return cases;
     }

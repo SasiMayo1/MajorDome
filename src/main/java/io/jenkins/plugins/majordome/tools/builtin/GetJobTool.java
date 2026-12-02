@@ -30,7 +30,7 @@ public class GetJobTool extends ReadTool {
 
     @Override
     public String getDescription() {
-        return "Get details of a job: description, health, whether it is buildable or disabled,"
+        return "Get details of a job: description, health, whether it is buildable (\"disabled\" appears only when true),"
                 + " its build parameters with defaults, and its most recent builds.";
     }
 
@@ -57,8 +57,8 @@ public class GetJobTool extends ReadTool {
         out.put("type", job.getClass().getSimpleName());
         out.put("description", Text.truncate(job.getDescription(), 1000));
         out.put("buildable", job.isBuildable());
-        if (job instanceof ParameterizedJobMixIn.ParameterizedJob<?, ?> pj) {
-            out.put("disabled", pj.isDisabled());
+        if (job instanceof ParameterizedJobMixIn.ParameterizedJob<?, ?> pj && pj.isDisabled()) {
+            out.put("disabled", true); // only when true, see list_jobs
         }
         out.put("inQueue", job.isInQueue());
         HealthReport health = job.getBuildHealth();

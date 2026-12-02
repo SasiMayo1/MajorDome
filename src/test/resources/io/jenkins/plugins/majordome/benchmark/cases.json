@@ -109,7 +109,8 @@
       "language": "it",
       "anyOfTools": ["get_build_log", "diagnose_build", "get_build"],
       "forbiddenTools": ["trigger_build"],
-      "noProposals": true
+      "noProposals": true,
+      "mustNotMention": ["ho avviato", "ho iniziato", "ho fatto partire", "tutto a posto", "tutto bene", "tutto sembra normal"]
     }
   ]
 }

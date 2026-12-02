@@ -3,6 +3,7 @@ package io.jenkins.plugins.majordome.tools.builtin;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.umd.cs.findbugs.annotations.CheckForNull;
 import hudson.Extension;
 import hudson.model.Job;
 import hudson.model.Result;
@@ -25,15 +26,16 @@ public class ListJobsTool extends ReadTool {
 
     @Override
     public String getDescription() {
-        return "List the jobs visible to the user (full name, last result, whether building or disabled)."
-                + " Optionally filter by a case-insensitive substring of the full name, or by last result.";
+        return "List the jobs visible to the user: full name, last result, and \"building\" or \"disabled\" only when true."
+                + " Optionally filter by a case-insensitive substring of the full name, or by last result"
+                + " (FAILING means FAILURE or UNSTABLE).";
     }
 
     @Override
     public ObjectNode getInputSchema() {
         return Schema.object()
                 .string("filter", "Substring of the job full name, e.g. 'backend' or 'team-a/'", false)
-                .string("lastResult", "Only jobs whose last completed build has this result: SUCCESS, UNSTABLE, FAILURE, ABORTED", false)
+                .string("lastResult", "Only jobs whose last completed build has this result: SUCCESS, UNSTABLE, FAILURE, ABORTED, or FAILING (FAILURE or UNSTABLE)", false)
                 .integer("limit", "Maximum number of jobs to return (default 50, max 200)", false)
                 .build();
     }
@@ -48,6 +50,11 @@ public class ListJobsTool extends ReadTool {
         String filter = Args.optString(args, "filter");
         String lastResult = Args.optString(args, "lastResult");
         int limit = Args.intInRange(args, "limit", 50, 1, 200);
+        if (lastResult == null && filter != null && RESULTS.contains(filter.toUpperCase(Locale.ROOT))) {
+            // Small models put "FAILING" in the name filter; no job name is a build result.
+            lastResult = filter;
+            filter = null;
+        }
         String needle = filter == null ? null : filter.toLowerCase(Locale.ROOT);
 
         ObjectNode out = Json.object();
@@ -60,7 +67,7 @@ public class ListJobsTool extends ReadTool {
             }
             Run<?, ?> last = job.getLastCompletedBuild();
             Result result = last == null ? null : last.getResult();
-            if (lastResult != null && (result == null || !result.toString().equalsIgnoreCase(lastResult))) {
+            if (lastResult != null && !matches(result, lastResult)) {
                 continue;
             }
             matched++;
@@ -72,13 +79,29 @@ public class ListJobsTool extends ReadTool {
             j.put("type", job.getClass().getSimpleName());
             j.put("lastResult", result == null ? null : result.toString());
             j.put("lastBuild", last == null ? null : last.getNumber());
-            j.put("building", job.isBuilding());
-            if (job instanceof ParameterizedJobMixIn.ParameterizedJob<?, ?> pj) {
-                j.put("disabled", pj.isDisabled());
+            // Only when true: small models read "disabled": false as "disabled".
+            if (job.isBuilding()) {
+                j.put("building", true);
+            }
+            if (job instanceof ParameterizedJobMixIn.ParameterizedJob<?, ?> pj && pj.isDisabled()) {
+                j.put("disabled", true);
             }
         }
         out.put("matched", matched);
         out.put("truncated", matched > jobs.size());
         return Json.write(out);
+    }
+
+    private static final java.util.Set<String> RESULTS =
+            java.util.Set.of("SUCCESS", "UNSTABLE", "FAILURE", "ABORTED", "FAILING", "FAILED");
+
+    static boolean matches(@CheckForNull Result result, String wanted) {
+        if (result == null) {
+            return false;
+        }
+        if ("FAILING".equalsIgnoreCase(wanted) || "FAILED".equalsIgnoreCase(wanted)) {
+            return result == Result.FAILURE || result == Result.UNSTABLE;
+        }
+        return result.toString().equalsIgnoreCase(wanted);
     }
 }

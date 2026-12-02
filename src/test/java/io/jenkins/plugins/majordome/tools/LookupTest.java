@@ -54,6 +54,20 @@ class LookupTest {
     }
 
     @Test
+    void uniqueMatchOnlyForObviousMistakes() throws Exception {
+        assertEquals("demo-fail", asDev(() -> Lookup.uniqueMatch("Demo-Fail")));
+        assertEquals("demo-fail", asDev(() -> Lookup.uniqueMatch("dev/demo-fail"))); // user id as a folder
+        assertEquals("team/backend", asDev(() -> Lookup.uniqueMatch("backend"))); // folder missing
+        assertEquals("team/backend", asDev(() -> Lookup.uniqueMatch("team/backnd")));
+        assertEquals("demo-fail", asDev(() -> Lookup.uniqueMatch("demo-faill")));
+        assertEquals(null, asDev(() -> Lookup.uniqueMatch("demo"))); // a guess, not a typo
+        assertEquals(null, asDev(() -> Lookup.uniqueMatch("demo-secret"))); // hidden from dev
+        JobNotFoundException e = assertThrows(JobNotFoundException.class, () -> asDev(() -> Lookup.job("/backend/")));
+        assertEquals("backend", e.getWanted());
+        assertEquals("team/backend", e.getUniqueMatch());
+    }
+
+    @Test
     void neverSuggestsHiddenJobs() throws Exception {
         List<String> similar = asDev(() -> Lookup.similarJobNames("demo-secre", 5));
         assertFalse(similar.contains("demo-secret"), similar.toString());

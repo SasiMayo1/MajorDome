@@ -22,15 +22,65 @@ public final class Lookup {
         String name = fullName.replaceAll("^/+|/+$", "");
         Job<?, ?> job = Jenkins.get().getItemByFullName(name, Job.class);
         if (job == null) {
+            // "folder/job/42": a build path, as in the page URL the model sees.
+            java.util.regex.Matcher build = BUILD_PATH.matcher(name);
+            if (build.matches()) {
+                Job<?, ?> parent = Jenkins.get().getItemByFullName(build.group(1), Job.class);
+                if (parent != null) {
+                    throw new JobNotFoundException("'" + name + "' is a build, not a job: the job is '"
+                            + parent.getFullName() + "' and the build number " + build.group(2) + ".",
+                            name, parent.getFullName(), Integer.valueOf(build.group(2)));
+                }
+            }
             List<String> similar = similarJobNames(name, 3);
-            throw new ToolException("Job '" + name + "' not found or not visible to you."
+            throw new JobNotFoundException("Job '" + name + "' not found or not visible to you."
                     + (similar.isEmpty()
                             ? " Use list_jobs to find the full name."
                             : " Did you mean: " + String.join(", ", similar.stream().map(s -> "'" + s + "'").toList())
-                                    + "? Retry with the exact full name."));
+                                    + "? Call the tool again yourself with the exact full name."),
+                    name, uniqueMatch(name));
         }
         return job;
     }
+
+    /**
+     * The one visible job that {@code wanted} obviously means, or null. Tried in order, and the first
+     * kind of match that has any candidate decides (more than one candidate there means "ambiguous"):
+     * the same full name ignoring case; the same last path segment ignoring case (a folder missing, or
+     * a wrong one such as the user id); a full name one edit away, for names of five or more letters.
+     */
+    @CheckForNull
+    public static String uniqueMatch(String wanted) {
+        String w = wanted.toLowerCase(Locale.ROOT);
+        String wLeaf = leaf(w);
+        List<String> sameName = new ArrayList<>();
+        List<String> sameLeaf = new ArrayList<>();
+        List<String> typo = new ArrayList<>();
+        int scanned = 0;
+        for (Job<?, ?> job : Jenkins.get().allItems(Job.class)) {
+            if (++scanned > MAX_SCANNED_FOR_SUGGESTIONS) {
+                return null;
+            }
+            String full = job.getFullName();
+            String f = full.toLowerCase(Locale.ROOT);
+            if (f.equals(w)) {
+                sameName.add(full);
+            } else if (leaf(f).equals(wLeaf)) {
+                sameLeaf.add(full);
+            } else if (wLeaf.length() >= 5
+                    && (editDistance(w, f, 1) <= 1 || editDistance(wLeaf, leaf(f), 1) <= 1)) {
+                typo.add(full);
+            }
+        }
+        for (List<String> candidates : List.of(sameName, sameLeaf, typo)) {
+            if (!candidates.isEmpty()) {
+                return candidates.size() == 1 ? candidates.get(0) : null;
+            }
+        }
+        return null;
+    }
+
+    private static final java.util.regex.Pattern BUILD_PATH = java.util.regex.Pattern.compile("(.+)/(\\d{1,9})");
 
     /** At most this many jobs are scanned for suggestions, to keep a typo cheap on huge instances. */
     static final int MAX_SCANNED_FOR_SUGGESTIONS = 5_000;

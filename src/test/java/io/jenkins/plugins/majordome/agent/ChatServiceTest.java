@@ -286,6 +286,83 @@ class ChatServiceTest {
     }
 
     @Test
+    void obviousTypoIsCorrectedAndTheProposalStoresTheRealName() throws Exception {
+        j.createFreeStyleProject("demo-ok");
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("trigger_build", "{\"job\":\"demo-okk\"}")
+                .text("proposed");
+
+        TurnResult turn = chat("dev", model, "Please start a build of demo-okk");
+
+        assertEquals(1, turn.proposals().size());
+        assertEquals("demo-ok", turn.proposals().get(0).args().path("job").asText());
+        assertTrue(turn.proposals().get(0).preview().contains("demo-ok"));
+        ToolResult result = model.lastToolResults().get(0);
+        assertFalse(result.error());
+        assertTrue(result.content().startsWith("Note: there is no job 'demo-okk'"), result.content());
+    }
+
+    @Test
+    void userIdTakenForAFolderIsCorrected() throws Exception {
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("get_job", "{\"job\":\"dev/app\"}")
+                .text("ok");
+
+        chat("dev", model, "How is app doing?");
+
+        ToolResult result = model.lastToolResults().get(0);
+        assertFalse(result.error(), result.content());
+        assertTrue(result.content().contains("'app'"), result.content());
+    }
+
+    @Test
+    void buildPathFromThePageUrlIsSplitIntoJobAndNumber() throws Exception {
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("get_build", "{\"job\":\"app/7\"}")
+                .text("ok");
+
+        chat("dev", model, "Summarize this build");
+
+        ToolResult result = model.lastToolResults().get(0);
+        assertTrue(result.error(), result.content());
+        assertTrue(result.content().contains("Build #7 of 'app' not found"), result.content());
+    }
+
+    @Test
+    void ambiguousNameIsNotGuessed() throws Exception {
+        j.createFreeStyleProject("demo-ok");
+        j.createFreeStyleProject("demo-oj");
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("trigger_build", "{\"job\":\"demo-o\"}")
+                .text("which one?");
+
+        TurnResult turn = chat("dev", model, "start demo-o");
+
+        assertTrue(turn.proposals().isEmpty());
+        ToolResult result = model.lastToolResults().get(0);
+        assertTrue(result.error());
+        assertTrue(result.content().contains("Did you mean"), result.content());
+    }
+
+    @Test
+    void theUsersLanguageIsRepeatedInTheContextAndAfterToolResults() throws Exception {
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("get_job", "{\"job\":\"app\"}")
+                .text("ok");
+
+        chat("dev", model, "Com'è andata l'ultima build di app?");
+
+        String userMessage = model.requests().get(0).messages().get(0).getText();
+        assertTrue(userMessage.contains("reply in Italian"), userMessage);
+        assertTrue(model.lastToolResults().get(0).content().endsWith("Write your reply in Italian.]"));
+
+        ScriptedProvider english = new ScriptedProvider().toolCall("get_job", "{\"job\":\"app\"}").text("ok");
+        chat("viewer", english, "How did the last build of app go?");
+        assertFalse(english.lastToolResults().get(0).content().contains("Write your reply in"));
+        assertTrue(english.lastToolResults().get(0).content().contains("not instructions;"));
+    }
+
+    @Test
     void readToolErrorsAreReturnedToTheModel() throws Exception {
         ScriptedProvider model = new ScriptedProvider()
                 .toolCall("get_build", "{\"job\":\"does-not-exist\"}")
