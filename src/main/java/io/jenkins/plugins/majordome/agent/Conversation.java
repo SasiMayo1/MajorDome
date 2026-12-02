@@ -1,7 +1,11 @@
 package io.jenkins.plugins.majordome.agent;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import io.jenkins.plugins.majordome.llm.ChatMessage;
+import io.jenkins.plugins.majordome.util.Json;
 import io.jenkins.plugins.majordome.util.Language;
 import java.util.ArrayList;
 import java.util.List;
@@ -153,4 +157,55 @@ public final class Conversation {
     String getProviderFingerprint() {
         return providerFingerprint;
     }
+
+    /** Serializes saves of this conversation, so an older snapshot never overwrites a newer one. */
+    final Object saveLock = new Object();
+
+    /**
+     * What survives a restart: the transcript the user sees and their language. The model history does
+     * not: it holds provider-native messages, and after a restart the model starts a fresh context.
+     */
+    ObjectNode toJson() {
+        ObjectNode root = Json.object();
+        root.put("format", FORMAT);
+        root.put("user", userId);
+        root.put("language", language);
+        ArrayNode entries = root.putArray("transcript");
+        synchronized (transcript) {
+            for (TranscriptEntry e : transcript) {
+                entries.add(e.toJson());
+            }
+            // Proposals of a running turn too: the user may confirm one before the turn ends.
+            for (TranscriptEntry e : staged) {
+                entries.add(e.toJson());
+            }
+        }
+        return root;
+    }
+
+    /** Fills a new conversation from {@link #toJson()}. Entries that cannot be read are skipped. */
+    void restore(JsonNode root) {
+        language = root.hasNonNull("language") ? root.path("language").asText() : null;
+        int restored = 0;
+        synchronized (transcript) {
+            for (JsonNode e : root.path("transcript")) {
+                try {
+                    transcript.add(TranscriptEntry.fromJson(e));
+                    restored++;
+                } catch (IllegalArgumentException ignored) {
+                    // an entry kind or status from a newer version: skip it
+                }
+            }
+            if (transcript.size() > MAX_TRANSCRIPT) {
+                transcript.subList(0, transcript.size() - MAX_TRANSCRIPT).clear();
+            }
+        }
+        if (restored > 0) {
+            addNote("Jenkins restarted since the earlier messages of this conversation. The user still sees"
+                    + " them, but you do not: if they refer to something said before, ask them to repeat it"
+                    + " or look it up again with the tools.");
+        }
+    }
+
+    static final int FORMAT = 1;
 }

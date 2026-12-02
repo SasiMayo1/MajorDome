@@ -213,6 +213,7 @@ public final class ChatService {
                 }
                 conv.postStagedProposals();
                 conv.addTranscript(TranscriptEntry.error(e instanceof LlmException ? e.getMessage() : "Unexpected error"));
+                ConversationStore.get().save(conv);
                 throw e;
             }
 
@@ -222,6 +223,7 @@ public final class ChatService {
                 conv.addTranscript(TranscriptEntry.assistant(reply));
             }
             conv.postStagedProposals();
+            ConversationStore.get().save(conv);
 
             ObjectNode detail = Json.object();
             detail.put("tools", String.join(",", toolsUsed));
@@ -364,6 +366,7 @@ public final class ChatService {
         } catch (ActionException e) {
             if (e.getReason() == ActionException.Reason.EXPIRED) {
                 conv.proposal(actionId).ifPresent(p -> p.resolve(TranscriptEntry.Status.EXPIRED, null));
+                ConversationStore.get().save(conv);
             }
             throw e;
         }
@@ -401,6 +404,7 @@ public final class ChatService {
         conv.proposal(actionId).ifPresent(p -> p.resolve(status, finalMessage));
         conv.addNote("The user confirmed the proposal \"" + action.preview() + "\". "
                 + (executed ? "It was executed: " : "It FAILED: ") + message);
+        ConversationStore.get().save(conv);
         return new Decision(executed, message);
     }
 
@@ -413,6 +417,7 @@ public final class ChatService {
         AuditLog.get().append("action_rejected", userId, detail);
         conv.proposal(actionId).ifPresent(p -> p.resolve(TranscriptEntry.Status.REJECTED, null));
         conv.addNote("The user rejected the proposal \"" + action.preview() + "\". It was not executed.");
+        ConversationStore.get().save(conv);
     }
 
     /**

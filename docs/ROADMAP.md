@@ -229,7 +229,17 @@ Piattaforma:
   - limite noto: con lo streaming OpenAI-compatible lo Stop è immediato, con una
     chiamata non in streaming il thread finisce di leggere la risposta in
     background (il risultato viene scartato)
-- [ ] Conversazioni persistenti per utente (`JENKINS_HOME/majordome/…`)
+- [x] Conversazioni persistenti per utente (2026-12-02): la **trascrizione**
+      (quello che l'utente vede) e la lingua vengono salvate in
+      `JENKINS_HOME/majordome/conversations/<sha256 dell'id utente>.json`, a fine
+      turno e dopo ogni Conferma/Rifiuto/scadenza, con scrittura atomica; "Nuova
+      conversazione" cancella il file. **Lo storico del modello non viene salvato**
+      (contiene i messaggi nativi del provider): dopo un riavvio il modello parte da
+      un contesto nuovo e riceve una nota che glielo dice. Le proposte ancora in
+      attesa tornano come scadute, perché le azioni in sospeso vivono solo in memoria.
+      Un file illeggibile non blocca la chat: si riparte da una conversazione vuota
+  - [ ] Da valutare: cancellare il file quando l'utente Jenkins viene eliminato, e
+        un limite di età delle conversazioni configurabile dall'admin
 - [ ] Budget token per utente e al mese, conteggio dei costi
 - [ ] Interfaccia in italiano e inglese
 

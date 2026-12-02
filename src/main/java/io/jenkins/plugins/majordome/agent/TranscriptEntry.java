@@ -1,6 +1,9 @@
 package io.jenkins.plugins.majordome.agent;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
+import io.jenkins.plugins.majordome.util.Json;
 
 /** What the chat UI shows. Separate from the model history, which also holds tool traffic. */
 public final class TranscriptEntry {
@@ -82,5 +85,41 @@ public final class TranscriptEntry {
     void resolve(Status status, @CheckForNull String result) {
         this.status = status;
         this.result = result;
+    }
+
+    /** The saved form, read back by {@link #fromJson}. */
+    ObjectNode toJson() {
+        ObjectNode o = Json.object();
+        o.put("kind", kind.name());
+        o.put("text", text);
+        if (actionId != null) {
+            o.put("actionId", actionId);
+            o.put("tool", toolName);
+            Status s = status;
+            o.put("status", s == null ? null : s.name());
+            o.put("result", result);
+        }
+        return o;
+    }
+
+    /**
+     * An entry saved before a restart. Pending actions live in memory only, so a proposal that was still
+     * waiting for confirmation comes back expired.
+     */
+    static TranscriptEntry fromJson(JsonNode o) {
+        Kind kind = Kind.valueOf(o.path("kind").asText());
+        String text = o.path("text").asText("");
+        if (kind != Kind.PROPOSAL) {
+            return new TranscriptEntry(kind, text, null, null, null);
+        }
+        Status status = o.hasNonNull("status") ? Status.valueOf(o.path("status").asText()) : Status.EXPIRED;
+        TranscriptEntry entry = new TranscriptEntry(
+                kind, text, o.path("actionId").asText(null), o.path("tool").asText(null), status);
+        if (status == Status.PENDING) {
+            entry.resolve(Status.EXPIRED, "Not confirmed before Jenkins restarted. Ask again if it is still needed.");
+        } else {
+            entry.result = o.hasNonNull("result") ? o.path("result").asText() : null;
+        }
+        return entry;
     }
 }

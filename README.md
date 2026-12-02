@@ -11,6 +11,9 @@ nodes. It works for regular users and administrators alike, always:
 - **with an audit trail.** Proposals, confirmations and executions go to a tamper-evident log
   (`$JENKINS_HOME/majordome/audit.jsonl`, hash-chained).
 
+Chats survive restarts: each user's transcript is saved in `$JENKINS_HOME/majordome/conversations/`.
+The model's own context is not saved, so after a restart it starts fresh. *New conversation* deletes the file.
+
 > Status: early development (phase 1: features for developers and operators). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Model providers
