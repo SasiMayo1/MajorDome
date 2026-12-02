@@ -11,7 +11,7 @@ nodes. It works for regular users and administrators alike, always:
 - **with an audit trail.** Proposals, confirmations and executions go to a tamper-evident log
   (`$JENKINS_HOME/majordome/audit.jsonl`, hash-chained).
 
-> Status: early development (phase 0). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: early development (phase 1: features for developers and operators). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Model providers
 
@@ -27,6 +27,7 @@ API keys are stored as *Secret text* credentials.
 | Tool | Kind | Who |
 |---|---|---|
 | `list_jobs`, `get_job`, `get_build`, `get_build_log`, `get_queue`, `list_nodes` | read | users with Overall/Read (per-item visibility applies) |
+| `diagnose_build` | read | users with Overall/Read: result, failing streak, last success, commits since then, new vs. old test failures, log error lines (redacted) |
 | `trigger_build`, `abort_build`, `set_job_enabled` | write (confirmed) | users with Job/Build, Job/Cancel, Job/Configure on that job |
 | `get_system_info`, `list_plugins` | read | administrators (Overall/SystemRead) |
 | `set_node_offline` | write (confirmed) | users with Agent/Disconnect |
@@ -40,7 +41,8 @@ Other plugins can add tools by extending `ReadTool` or `WriteTool` with `@Extens
 3. *Manage Jenkins → System → MajorDome*: choose the provider, model and credential.
 4. Grant **MajorDome/Use** to the users who may chat (administrators have it implicitly).
 
-The chat is available at `/majordome` and as a floating button on every page.
+The chat is available at `/majordome` and as a floating button on every page. Replies are streamed
+(Server-Sent Events), and the assistant knows which job or build page the user is looking at.
 
 Configuration as Code:
 

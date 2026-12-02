@@ -5,7 +5,7 @@ Plugin Jenkins open source che aggiunge una chat con un assistente AI capace di
 sempre entro i permessi Jenkins di chi sta chiedendo e con conferma umana per
 ogni azione che modifica qualcosa.
 
-Ultimo aggiornamento: 2026-11-24.
+Ultimo aggiornamento: 2026-12-02.
 
 ---
 
@@ -137,14 +137,22 @@ Ambiente di sviluppo (promemoria):
       `%USERPROFILE%\.wslconfig`, sezione `[wsl2]`: `memory=10GB` e `swap=4GB`
       (restano ~6 GB a Windows), poi `wsl --shutdown`. Serve anche per un 3B
       addestrato o un 7B in locale
+- Al 2026-12-02 JDK 21 e Maven 3.9.12 sono installati di sistema in WSL
+  (`/usr/lib/jvm/java-21-openjdk-amd64`, `/usr/share/maven`), non più in `~/opt`;
+  il repository Maven locale era vuoto (primo build riscarica tutto). Ollama non
+  è più installato: va reinstallato per le prove con un modello vero e per il
+  benchmark
 
 ### Fase 1 — MVP per sviluppatori e operatori (2–3 settimane)
 Tool utente:
-- [ ] Lettura: elenco job, stato job, dettaglio build, coda del log (redatta),
-      risultati dei test, changeset SCM, stage della pipeline (dipendenza
-      opzionale da `workflow-api`), coda di esecuzione, artifact
-- [ ] Scrittura: avvio build con parametri, abort, replay/rebuild,
-      enable/disable job
+- [x] Lettura (dalla Fase 0): elenco job (`list_jobs`), stato job (`get_job`),
+      dettaglio build (`get_build`), coda del log redatta (`get_build_log`), coda
+      di esecuzione (`get_queue`)
+- [ ] Lettura: risultati dei test completi, changeset SCM, stage della pipeline
+      (dipendenza opzionale da `workflow-api`), artifact
+- [x] Scrittura (dalla Fase 0): avvio build con parametri (`trigger_build`),
+      abort (`abort_build`), enable/disable job (`set_job_enabled`)
+- [ ] Scrittura: replay/rebuild
 - [x] Caso d'uso guida: **"perché è fallita questa build?"** (log + test +
       changeset + confronto con l'ultima build riuscita): tool `diagnose_build`
       che mette insieme tutto in una chiamata (ultima build riuscita, da quante
@@ -172,10 +180,13 @@ Piattaforma:
 - [ ] Interfaccia in italiano e inglese
 
 ### Fase 2 — Amministratori (2–3 settimane)
-- [ ] Lettura: info di sistema, nodi/agent ed executor, plugin e aggiornamenti
-      disponibili, security advisories, log di sistema, export della
-      configurazione JCasC (senza segreti), metadati delle credenziali
-- [ ] Scrittura: nodo offline/online, quiet down / annullamento, installazione o
+- [x] Lettura (dalla Fase 0): info di sistema (`get_system_info`), nodi ed
+      executor (`list_nodes`), plugin installati (`list_plugins`)
+- [ ] Lettura: aggiornamenti dei plugin disponibili, security advisories, log
+      di sistema, export della configurazione JCasC (senza segreti), metadati
+      delle credenziali
+- [x] Scrittura (dalla Fase 0): nodo offline/online (`set_node_offline`)
+- [ ] Scrittura: quiet down / annullamento, installazione o
       aggiornamento dei plugin (proposta), modifica della configurazione di un job
       con **diff XML** mostrato nella card di conferma
 - [ ] **Policy per tool** configurabile dall'admin: disabilitato, conferma,
