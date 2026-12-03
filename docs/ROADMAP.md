@@ -379,8 +379,9 @@ risposta, numero di chiamate.
       lettura del prompt; la cache KV a 8 bit (`OLLAMA_KV_CACHE_TYPE=q8_0`) su
       CPU è più lenta del 25%: da non usare
 - [x] Il benchmark stampa per ogni caso chiamate al modello, token letti e scritti
-- [ ] **GPU integrata** (es. Radeon 780M) con Ollama nativo su Windows e Vulkan:
-      la lettura del prompt può diventare diverse volte più veloce. Da provare
+- **Il riferimento è la CPU** (deciso il 2026-12-03): il plugin è pensato per
+  VM e server senza GPU, quindi niente ottimizzazioni che contano su una GPU;
+  ogni scelta (modello, contesto, lunghezza delle risposte) si misura su CPU
 - [ ] La pagina *Modello locale* mostra le impostazioni consigliate di Ollama
 
 #### Conoscenza di Jenkins (2026-12-03)
