@@ -125,6 +125,17 @@
       <scope>test</scope>
     </dependency>
     <dependency>
+      <!-- docs/CONFIGURATION.md: its JCasC examples are loaded by a test -->
+      <groupId>io.jenkins</groupId>
+      <artifactId>configuration-as-code</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>io.jenkins.configuration-as-code</groupId>
+      <artifactId>test-harness</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <!-- create_job: multibranch and pipeline-from-Git jobs -->
       <groupId>org.jenkins-ci.plugins</groupId>
       <artifactId>git</artifactId>

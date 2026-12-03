@@ -121,7 +121,8 @@ that administrator, after checking again that they may make it. Requests expire 
 restart. The same page shows each user's token usage and the latest audit log entries, and checks the
 audit log's hash chain.
 
-Configuration as Code:
+Configuration as Code (the full guide, with a local model on a VM without GPU and every setting, is
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md); the security model is [docs/SECURITY.md](docs/SECURITY.md)):
 
 ```yaml
 unclassified:

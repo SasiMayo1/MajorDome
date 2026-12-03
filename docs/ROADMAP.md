@@ -758,16 +758,29 @@ Extension, Discord Notifier, HTTP Request.
       anonimizzano (nomi di job, repository, host, persone)
 
 ### Fase 4 — Open source e rilascio
-- [ ] Repository GitHub pubblico, CI (GitHub Actions + `Jenkinsfile` con
-      `buildPlugin`)
+- [x] CI (2026-12-03): GitHub Actions (`.github/workflows/ci.yml`: JDK 21,
+      `mvn verify`, report dei test se fallisce), `Jenkinsfile` con `buildPlugin`
+      (Linux e Windows, JDK 21) per ci.jenkins.io dopo l'hosting, Dependabot per
+      Maven e Actions
+- [ ] Repository GitHub pubblico (e poi spostato in `jenkinsci`): decisione tua
 - [x] **Nome:** "MajorDome" (2026-11-24). Non deriva da "Jenkins", come chiedono le
       regole di hosting `jenkinsci`, e non esistono plugin Jenkins o prodotti DevOps
       omonimi. Esistono progetti di domotica dal nome simile (MajorDom), quindi è
       meglio usare sempre "MajorDome for Jenkins" o "MajorDome AI" nella comunicazione
 - [ ] Hosting request su `jenkinsci`, processo di security review del progetto
-      Jenkins
-- [ ] Documentazione, screenshot, guida alla configurazione JCasC
-- [ ] Prima release (incrementals → update center)
+      Jenkins: da fare tu (richiede il tuo account). Pronto per la review
+      [SECURITY.md](SECURITY.md): ipotesi, garanzie con le classi che le
+      realizzano, cosa non è protetto
+- [x] Guida alla configurazione JCasC (2026-12-03): [CONFIGURATION.md](CONFIGURATION.md),
+      con un modello locale su VM senza GPU e con un provider cloud a quattro
+      occhi, tutte le impostazioni e i permessi. Gli esempi YAML della guida
+      sono caricati da un test (`ConfigurationAsCodeTest`): se la guida e il
+      codice divergono, la build fallisce
+- [ ] Screenshot per il README e la pagina del plugin (serve Jenkins avviato)
+- [ ] Prima release: dopo l'hosting, versioni JEP-229 (`${changelist}`,
+      `.mvn/extensions.xml` con git-changelist) e il workflow `cd.yaml` di
+      jenkinsci, che pubblicano su incrementals e sull'update center a ogni
+      merge con etichetta. Non impostati ora: servono i segreti dell'organizzazione
 
 ## 6. Rischi principali
 
