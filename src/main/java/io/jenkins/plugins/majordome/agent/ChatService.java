@@ -475,10 +475,19 @@ public final class ChatService {
     private static final java.util.regex.Pattern ACTION_CLAIM = java.util.regex.Pattern.compile(
             "(?iu)(?<![\\p{L}])(ho|abbiamo)\\s+(appena\\s+|già\\s+)?(avviato|fatto\\s+partire|lanciato|rilanciato|"
                     + "interrotto|fermato|annullato|disabilitato|abilitato|riabilitato|riavviato|creato|configurato|"
+                    + "aggiornato|modificato|cambiato|sostituito|eseguito|installato|spento|bloccato|sbloccato|"
                     + "messo\\s+(offline|online))(?![\\p{L}])"
                     + "|(?<![\\p{L}])I(?:'ve|\\s+have)?\\s+(just\\s+|already\\s+)?(started|triggered|launched|re-?ran|"
-                    + "re-?started|aborted|stopped|cancell?ed|disabled|enabled|created|configured|took\\s+\\S+\\s+offline)"
-                    + "(?![\\p{L}])");
+                    + "re-?started|aborted|stopped|cancell?ed|disabled|enabled|created|configured|updated|modified|"
+                    + "changed|replaced|edited|ran|executed|installed|took\\s+\\S+\\s+offline)"
+                    + "(?![\\p{L}])"
+                    // "A new build has been started": just now. "Build #3 was started by timer" is a fact, kept.
+                    + "|(?<![\\p{L}])(has|have)\\s+(now\\s+|just\\s+|already\\s+)?been\\s+(started|triggered|launched|"
+                    + "restarted|aborted|stopped|cancell?ed|disabled|enabled|created|updated|modified|changed|"
+                    + "executed|scheduled|queued|deployed)(?![\\p{L}])"
+                    + "|(?<![\\p{L}])(è|sono)\\s+(appena|ora|adesso)\\s+stat[oaie]\\s+\\p{L}+"
+                    + "|(?<![\\p{L}])Jenkins\\s+(è|is)\\s+(ora\\s+|now\\s+)?(pronto|ready|preparing|in\\s+preparazione)\\s+"
+                    + "(per|for)\\s+(lo\\s+|la\\s+|il\\s+|a\\s+)?(spegn|shutdown|manutenz|maintenance|riavvi|restart)");
 
     private static final java.util.regex.Pattern QUOTED_NAME =
             java.util.regex.Pattern.compile("[\"'`«]([\\p{L}\\p{N}][\\p{L}\\p{N}_.\\-/]*)[\"'`»]");
@@ -573,12 +582,20 @@ public final class ChatService {
         }
         JsonNode args = call.input() == null ? Json.object() : call.input();
         String focusNote = "";
-        String focus = conv.focusJob();
-        if (focus != null && tool instanceof ReadTool && args.isObject() && args.path("job").asText("").isBlank()
+        if (tool instanceof ReadTool && args.isObject() && args.path("job").asText("").isBlank()
                 && tool.getInputSchema().path("properties").has("job")) {
-            // "And build #2?": small models drop the job they were just talking about.
-            args = ((ObjectNode) args).deepCopy().put("job", focus);
-            focusNote = "Note: no job was given; this is about '" + focus + "', the job discussed earlier.\n";
+            // "Perché demo-fail fallisce?" → diagnose_build {}: a 3B leaves out even the job the user named, and
+            // the tool then explains another job's build. "And build #2?": the job they were just talking about.
+            java.util.Set<String> named = Reference.jobsNamedIn(request);
+            String focus = conv.focusJob();
+            if (named.size() == 1) {
+                String job = named.iterator().next();
+                args = ((ObjectNode) args).deepCopy().put("job", job);
+                focusNote = "Note: no job was given; this is about '" + job + "', the job the user named.\n";
+            } else if (named.isEmpty() && focus != null) {
+                args = ((ObjectNode) args).deepCopy().put("job", focus);
+                focusNote = "Note: no job was given; this is about '" + focus + "', the job discussed earlier.\n";
+            }
         }
         try {
             try {

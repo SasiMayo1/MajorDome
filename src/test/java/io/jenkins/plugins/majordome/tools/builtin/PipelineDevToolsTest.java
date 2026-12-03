@@ -2,6 +2,7 @@ package io.jenkins.plugins.majordome.tools.builtin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -108,6 +109,29 @@ class PipelineDevToolsTest {
         assertTrue(preview.startsWith("Change the Pipeline script of 'app':\n"), preview);
         assertTrue(preview.contains("\n  echo 'building <app> & co'\n+ sh 'make'\n  }"), preview);
         assertEquals(SCRIPT, ((CpsFlowDefinition) app.getDefinition()).getScript(), "a preview changes nothing");
+
+        // A guessed 'find': the error shows the script, so the model can call again in the same turn.
+        ToolException guessed = assertThrows(ToolException.class,
+                () -> as("dev", () -> tool.preview(args("app", "BUILD_CMD = 'make'", "BUILD_CMD = 'gradle'"))));
+        assertTrue(guessed.getMessage().contains("This is the text now:\n" + SCRIPT), guessed.getMessage());
+        String longText = "x\n".repeat(2_000) + "registry = 'r.example:5000'\n" + "y\n".repeat(2_000);
+        String nearby = ScriptEdit.nearby(longText, "REGISTRY_PORT = 5000");
+        assertEquals("Its lines that look related:\nregistry = 'r.example:5000'\n", nearby);
+
+        // A guessed 'find' that changes one number or word which is in the text: changed there, shown in the diff.
+        String registry = "echo 'push to r.example:5000'\nerror 'refused: r.example:5000'\n";
+        assertEquals(registry.replace("5000", "5001"),
+                ScriptEdit.changedWord(registry, "env.REGISTRY_PORT = 5000;", "env.REGISTRY_PORT = 5001;"));
+        assertNull(ScriptEdit.changedWord(registry, "port 50", "port 51"), "50 is not a word of the text");
+        assertNull(ScriptEdit.changedWord("<a>true</a><b>true</b>", "x = true", "x = false"), "too common");
+        assertNull(ScriptEdit.changedWord(registry, "pipeline.*registryPort.*", "pipeline.registryPort=5001"));
+        assertNull(ScriptEdit.changedWord(registry, "port 5000", "port "), "not a deletion");
+
+        // "What does app run?" asked with get_job: the script, for those who may read the configuration.
+        String job = as("dev", () -> new GetJobTool().execute(Json.parse("{\"job\":\"app\"}")));
+        assertEquals(SCRIPT, Json.parse(job).path("pipelineScript").asText());
+        String forViewer = as("viewer", () -> new GetJobTool().execute(Json.parse("{\"job\":\"app\"}")));
+        assertFalse(Json.parse(forViewer).has("pipelineScript"), forViewer);
 
         ToolException invalid = assertThrows(ToolException.class,
                 () -> as("dev", () -> tool.preview(args("app", "  agent any\n", ""))));

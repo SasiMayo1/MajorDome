@@ -47,6 +47,8 @@ public class GetJobTool extends ReadTool {
         return Jenkins.get().hasPermission(Jenkins.READ);
     }
 
+    static final int SCRIPT_CHARS = 3_000;
+
     @Override
     public String execute(JsonNode args) throws Exception {
         Job<?, ?> job = Lookup.job(Args.requireString(args, "job"));
@@ -91,6 +93,15 @@ public class GetJobTool extends ReadTool {
                 break;
             }
             builds.add(BuildInfo.summary(run));
+        }
+        if (job instanceof hudson.model.AbstractItem item && item.hasPermission(hudson.model.Item.EXTENDED_READ)
+                && job.getClass().getName().equals("org.jenkinsci.plugins.workflow.job.WorkflowJob")) {
+            // "What does pipe-deploy run?": a 3B asks get_job, not get_job_config. Who may read the configuration
+            // gets the script written in Jenkins (not one from SCM), redacted.
+            String script = GetJobConfigTool.pipelineScript(item.getConfigFile().asString());
+            if (script != null) {
+                out.put("pipelineScript", Text.truncate(GetJobConfigTool.redact(script), SCRIPT_CHARS));
+            }
         }
         return Json.write(out);
     }

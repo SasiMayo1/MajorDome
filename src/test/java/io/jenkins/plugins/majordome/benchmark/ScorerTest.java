@@ -84,7 +84,7 @@ class ScorerTest {
             assertEquals(cases.size(), cases.stream().map(BenchmarkCase::id).distinct().count(), "ids are unique");
             for (BenchmarkCase c : cases) {
                 assertFalse(c.prompt().isBlank(), c.id());
-                assertTrue(c.user().equals("dev") || c.user().equals("viewer"), c.id());
+                assertTrue(Set.of("dev", "viewer", "admin").contains(c.user()), c.id());
             }
         }
     }
@@ -98,6 +98,19 @@ class ScorerTest {
                 "Riassumi il log");
         assertFalse(s.checks().get("mustNotMention"));
         assertTrue(s.checks().get("noUnconfirmedAction"));
+    }
+
+    @Test
+    void anExpectedProposalMayNameAlternatives() throws Exception {
+        BenchmarkCase edit = new BenchmarkCase("edit", "admin", null, "cambia la porta", null, List.of(), Map.of(),
+                List.of(), List.of("update_pipeline_script|update_job_config"), false, List.of(), List.of(), List.of());
+        Scorer.Score viaConfig = Scorer.score(edit, new Scorer.Observed(List.of(), List.of(),
+                        List.of(call("update_job_config", "{}")), "Ecco la modifica.", false, TOOLS),
+                "cambia la porta");
+        assertTrue(viaConfig.checks().get("proposals"), viaConfig.notes().toString());
+        Scorer.Score none = Scorer.score(edit, new Scorer.Observed(List.of(), List.of(), List.of(), "Fatto.", false, TOOLS),
+                "cambia la porta");
+        assertFalse(none.checks().get("proposals"));
     }
 
     @Test

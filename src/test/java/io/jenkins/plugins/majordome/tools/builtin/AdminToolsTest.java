@@ -154,6 +154,8 @@ class AdminToolsTest {
 
         as("admin", () -> tool.perform(Json.parse("{\"quiet\":false}")));
         assertFalse(j.jenkins.isQuietingDown());
+        // A 3B calls it with no arguments when asked to prepare for maintenance.
+        assertTrue(as("admin", () -> tool.preview(Json.object())).startsWith("Prepare Jenkins for shutdown"));
         assertFalse(availableTo("dev", tool));
     }
 

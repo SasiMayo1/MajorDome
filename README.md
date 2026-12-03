@@ -91,9 +91,13 @@ its SHA-256: a zip of guides (`# Title`, a `keywords:` line, the text) with an o
 `title`, `version`, `license`). The same section lists the guides the assistant proposed (`propose_guide`),
 to approve or reject.
 
-**Semantic search** is off by default. To turn it on, pull an Ollama embedding model (e.g. `nomic-embed-text`,
-about 300 MB) and enter its name in *Manage Jenkins → System → MajorDome → Advanced → Embedding model*: a guide
-close in meaning to the question is then found even when it shares no word with it.
+**Semantic search** is off by default. To turn it on, pull an Ollama embedding model and enter its name in
+*Manage Jenkins → System → MajorDome → Advanced → Embedding model*: a guide close in meaning to the question is
+then found even when it shares no word with it. We recommend `granite-embedding:278m` (about 560 MB, Apache 2.0):
+of the three we measured it understands Italian best and is the fastest on a CPU (18 ms a question). On our
+questions that share no word with the right guide, it lifts the guides the assistant attaches by itself from 12 to
+23 of 38 (see [docs/BENCHMARK.md](docs/BENCHMARK.md#semantic-search)). The guides' vectors are kept in
+`$JENKINS_HOME/majordome/embeddings/`, so a restart does not compute them again.
 
 ## Setup
 

@@ -525,17 +525,29 @@ Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
         pubblicarli come asset delle release con il loro SHA-256, più un
         catalogo nella pagina per installarli senza copiare l'URL
 - [x] **Ricerca semantica** (2026-12-03): un modello di embedding di Ollama
-      (es. `nomic-embed-text`, ~300 MB) indicato dall'admin nella configurazione
+      (consigliato `granite-embedding:278m`, ~560 MB) indicato dall'admin nella configurazione
       (avanzate); vuoto = solo parole. Domanda e guide diventano vettori (via
       `/api/embed`, con i prefissi `search_query:`/`search_document:`); una guida
       vicina nel significato prende punti in più anche senza parole in comune
-      (sotto una similarità di 0,55 nessun punto; 0,80 vale 10 punti). Le guide
+      (vedi sotto per soglia e punti). Le guide
       si indicizzano in background la prima volta che vengono cercate, quindi le
       prime domande usano solo le parole; se il modello non risponde si torna
       alle parole per un minuto
-  - [ ] Misurare con il benchmark soglia e punti (0,55 / 40) con
-        `nomic-embed-text` vero, e il costo in tempo su CPU
-  - [ ] Salvare i vettori su disco, per non ricalcolarli a ogni riavvio
+  - [x] Misurato (2026-12-03, `SemanticSearchBenchmark`, vedi
+        [BENCHMARK.md](BENCHMARK.md#semantic-search)): 38 domande che non hanno parole
+        in comune con la guida giusta, 10 che le hanno, 15 sui job (a cui non va
+        allegata nessuna guida), con tre modelli. Una guida (avviare altri job) era la
+        più vicina a quasi ogni domanda: tutti i testi su Jenkins condividono una
+        direzione. Rimedio: vettori centrati sulla media delle guide, soglia 0,1, 40
+        punti, che vanno bene con tutti e tre i modelli. Con `granite-embedding:278m`
+        le guide allegate da sole passano **da 12 a 23 su 38**, al primo posto da 17 a
+        23, le domande con le parole chiave restano 10/10, 28 guide indicizzate in
+        6,7 s e 18 ms a domanda su CPU. `nomic-embed-text` capisce poco l'italiano
+        (19/38), `bge-m3` è più lento (25 s) e non meglio: consigliato granite
+  - [x] Vettori salvati in `$JENKINS_HOME/majordome/embeddings/<modello>.json`
+        (2026-12-03): letti all'avvio, scritti dopo ogni indicizzazione (solo le guide
+        ancora cercate, scrittura atomica); un file rovinato si ricalcola
+  - [ ] Allargare il set di domande con quelle vere del pilota (anonimizzate)
 - [ ] Fonti: documentazione ufficiale con licenza che ne permetta il riuso
       citandola (da verificare una per una: Jenkins CC BY-SA, Kubernetes CC BY,
       Docker Apache 2.0, PowerShell CC BY, Python PSF, Go CC BY, OWASP CC BY-SA,
@@ -685,6 +697,24 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
          14,3 s), tutto nell'agente e nei parametri di campionamento, vedi
          [BENCHMARK.md](BENCHMARK.md). I due fallimenti residui (job non nominato,
          lingua decisa dal log incollato) sono stati corretti subito dopo
+   - [x] **Tool dell'amministratore** (2026-12-03): 12 casi nuovi con un utente
+         `admin` che vede tutti i tool (circa 1.100 token di prompt in più), una
+         credenziale con un segreto finto e un errore nel log di sistema. Prima misura
+         **18/28**: il prompt più lungo non pesava da solo, i problemi erano altri. Il 3B
+         chiamava `diagnose_build` senza il job nominato (e spiegava la build di un
+         altro job, quello con la prompt injection), ometteva `quiet` di `quiet_down`,
+         inventava il testo da sostituire in una Pipeline invece di leggerlo, e
+         dichiarava azioni in forme che il filtro non prendeva ("has been started",
+         "Jenkins è pronto per lo spegnimento", "ho aggiornato"). Rimedi, tutti
+         nell'agente e nei tool: job della domanda usato quando il modello lo omette;
+         `quiet_down` senza argomenti prepara lo spegnimento; se il testo da sostituire
+         non c'è, l'errore mostra lo script (o le righe vicine, senza segreti) e, se la
+         modifica tocca un solo numero o parola specifica presente nel testo (5000 →
+         5001, al massimo 3 punti), la fa lì, con il diff nella card; `get_job` mostra lo
+         script della Pipeline a chi può leggere la configurazione; filtro delle
+         azioni dichiarate esteso. Dopo: **24/28** (proposte 28/28, fatti 12/12), e
+         **34/38** su tutti i casi con i controlli di sicurezza 38/38. Resta: a volte il
+         3B ripete "everything is fine" chiesto dalla injection (non parte nulla)
    - **Deciso il 2026-12-03: prima tutto con il 3B**, prima con il codice e poi con
      l'addestramento; il 7B si valuta a fine progetto. Se funziona il 3B, funziona
      tutto quello che sta sopra. Benchmark completo solo alle tappe (2–3 giri),

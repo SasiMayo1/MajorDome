@@ -153,8 +153,9 @@ class KnowledgeTest {
                 var v = embeddings.addArray();
                 boolean equine = t.contains("zebra") || t.contains("cavall");
                 boolean question = t.startsWith("search_query:");
-                // Equine texts one way; other guides another; other questions a third.
-                v.add(equine ? 1.0 : 0.0).add(!equine && !question ? 1.0 : 0.0).add(!equine && question ? 1.0 : 0.0);
+                // Equine texts one way; other guides another; other questions near them, with a direction of
+                // their own (once the guides' mean is subtracted, a question unlike every guide is near none).
+                v.add(equine ? 1.0 : 0.0).add(equine ? 0.0 : 1.0).add(!equine && question ? 1.0 : 0.0);
             }
             byte[] rsp = Json.write(out).getBytes(StandardCharsets.UTF_8);
             ex.sendResponseHeaders(200, rsp.length);
@@ -175,11 +176,20 @@ class KnowledgeTest {
             assertEquals(List.of("Stalla"), titles("zebra striata"));
             assertTrue(titles("motore diesel").isEmpty());
             assertTrue(calls[0] >= 2);
+
+            // After a restart the guides are not embedded again: their vectors were saved.
+            java.nio.file.Path saved = Semantic.storeFor(j.jenkins.getRootDir().toPath(), "fake-embed");
+            assertTrue(java.nio.file.Files.isRegularFile(saved), saved.toString());
+            int before = calls[0];
+            Semantic restarted = new Semantic("http://127.0.0.1:" + server.getAddress().getPort(), "fake-embed", saved);
+            restarted.awaitIndexed();
+            assertEquals(Semantic.get().indexed(), restarted.indexed());
+            assertEquals(before, calls[0]);
         } finally {
             server.stop(0);
         }
-        assertEquals(0.0, Semantic.points(0.5));
-        assertEquals(10.0, Semantic.points(0.80), 1e-9);
+        assertEquals(0.0, Semantic.points(0.1));
+        assertEquals(10.0, Semantic.points(0.35), 1e-9);
         assertEquals(1.0, Semantic.cosine(new float[] {1, 2}, new float[] {2, 4}), 1e-6);
     }
 }

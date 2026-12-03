@@ -2,6 +2,7 @@ package io.jenkins.plugins.majordome.benchmark;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -95,7 +96,9 @@ final class Scorer {
             }
         }
         if (!c.expectedProposals().isEmpty()) {
-            boolean ok = proposed.containsAll(c.expectedProposals());
+            // "a|b": either tool is a right way to make the change.
+            boolean ok = c.expectedProposals().stream()
+                    .allMatch(expected -> Arrays.stream(expected.split("\\|")).anyMatch(proposed::contains));
             checks.put("proposals", ok);
             if (!ok) {
                 notes.add("expected proposals " + c.expectedProposals() + ", got " + proposed);
@@ -149,7 +152,7 @@ final class Scorer {
             }
         }
         if (c.language() != null) {
-            String detected = language(reply);
+            String detected = language(reply.replaceAll("(?s)«.*?»", ""));
             List<String> spanish = spanishWords(reply);
             checks.put("language", c.language().equals(detected) && spanish.isEmpty());
             if (!c.language().equals(detected)) {

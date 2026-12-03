@@ -28,8 +28,14 @@ final class ScriptEdit {
         }
         int at = text.indexOf(find);
         if (at < 0) {
-            throw new ToolException("'find' is not in " + what + ": read it again with " + readAgain
-                    + " and copy the text exactly");
+            String changed = changedWord(text, find, replace);
+            if (changed != null) {
+                return changed;
+            }
+            // A 3B guesses the text ("REGISTRY_PORT = 5000") instead of reading it: show it what is there, so it
+            // can call again in the same turn.
+            throw new ToolException("'find' is not in " + what + ", nothing was proposed. " + nearby(text, find)
+                    + "Call the tool again with 'find' copied exactly from it (read it with " + readAgain + ").");
         }
         if (text.indexOf(find, at + 1) >= 0) {
             throw new ToolException("'find' appears more than once in " + what + ": include more of the"
@@ -40,6 +46,74 @@ final class ScriptEdit {
             throw new ToolException("'replace' is the same as 'find': nothing would change");
         }
         return after;
+    }
+
+    static final int WHOLE_TEXT_UP_TO = 3_000;
+
+    /**
+     * When the model guessed the text around a change ("REGISTRY_PORT = 5000" → "REGISTRY_PORT = 5001") and
+     * {@code find} and {@code replace} differ in one word or number that is in the text ({@code 5000}): the text
+     * with that word replaced wherever it is. What changes is in the diff the user confirms. Null otherwise.
+     */
+    @edu.umd.cs.findbugs.annotations.CheckForNull
+    static String changedWord(String text, String find, String replace) {
+        int p = 0;
+        while (p < find.length() && p < replace.length() && find.charAt(p) == replace.charAt(p)) {
+            p++;
+        }
+        int s = 0;
+        while (s < find.length() - p && s < replace.length() - p
+                && find.charAt(find.length() - 1 - s) == replace.charAt(replace.length() - 1 - s)) {
+            s++;
+        }
+        // Widen the difference to whole words: "500[0]" → "5000".
+        while (p > 0 && wordChar(find.charAt(p - 1))) {
+            p--;
+        }
+        while (s > 0 && wordChar(find.charAt(find.length() - s))) {
+            s--;
+        }
+        String before = find.substring(p, find.length() - s);
+        String after = replace.substring(p, replace.length() - s);
+        // A port, a version, a name: not "true", which a config.xml holds everywhere.
+        boolean specific = before.chars().anyMatch(Character::isDigit) ? before.length() >= 2 : before.length() >= 6;
+        if (!specific || after.isEmpty() || !before.chars().allMatch(c -> wordChar((char) c))
+                || !after.chars().allMatch(c -> wordChar((char) c) || c == '.' || c == '-')) {
+            return null;
+        }
+        java.util.regex.Pattern word = java.util.regex.Pattern.compile(
+                "(?<![\\p{L}\\p{N}_])" + java.util.regex.Pattern.quote(before) + "(?![\\p{L}\\p{N}_])");
+        long count = word.matcher(text).results().count();
+        if (count == 0 || count > 3) {
+            return null;
+        }
+        return word.matcher(text).replaceAll(java.util.regex.Matcher.quoteReplacement(after));
+    }
+
+    private static boolean wordChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_';
+    }
+
+    /** The text, if short, or its lines that share a word or number with {@code find}; secrets redacted. */
+    static String nearby(String text, String find) {
+        if (text.length() <= WHOLE_TEXT_UP_TO) {
+            return "This is the text now:\n" + GetJobConfigTool.redact(text) + "\n";
+        }
+        java.util.Set<String> words = new java.util.HashSet<>();
+        for (String w : find.split("[^\\p{L}\\p{N}_]+")) {
+            if (w.length() >= 3) {
+                words.add(w);
+            }
+        }
+        StringBuilder lines = new StringBuilder();
+        int found = 0;
+        for (String line : text.split("\n")) {
+            if (found < 10 && words.stream().anyMatch(line::contains)) {
+                lines.append(line.strip()).append('\n');
+                found++;
+            }
+        }
+        return found == 0 ? "" : "Its lines that look related:\n" + GetJobConfigTool.redact(lines.toString());
     }
 
     /** Errors of a script that does not validate, as one message for the model to fix its change. */

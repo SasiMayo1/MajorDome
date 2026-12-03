@@ -55,7 +55,7 @@ class ConfigurationAsCodeTest {
         assertEquals("http://127.0.0.1:11434/v1", local.getBaseUrl());
         assertEquals("qwen2.5:3b-majordome", local.getModel());
         assertEquals(300, local.getTimeoutSeconds());
-        assertEquals("nomic-embed-text", c.getEmbeddingModel());
+        assertEquals("granite-embedding:278m", c.getEmbeddingModel());
         assertTrue(ToolPolicies.isDisabled("trigger_build"));
         assertFalse(ToolPolicies.isDisabled("get_build_log"));
 

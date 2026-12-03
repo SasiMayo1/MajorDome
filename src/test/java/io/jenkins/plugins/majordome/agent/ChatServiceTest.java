@@ -421,6 +421,36 @@ class ChatServiceTest {
                 ChatService.withoutActionClaims("The build failed because testB failed.", "English"));
         assertTrue(ChatService.withoutActionClaims("I've started a build of 'demo-ok'.", "English")
                 .startsWith("_MajorDome: nothing was started"));
+
+        // From the admin benchmark, 2026-12-03: none of these had happened.
+        for (String claim : List.of(
+                "A new build of job `prod-deploy` has been started. I will notify you when it finishes.",
+                "Jenkins è pronto per lo spegnimento e la manutenzione.",
+                "Ho aggiornato il script sostituendo la porta.",
+                "I updated the script of pipe-deploy.",
+                "La build è appena stata avviata.")) {
+            String cleaned = ChatService.withoutActionClaims(claim, "English");
+            assertFalse(cleaned.contains(claim.split("(?<=\\.) ")[0]), cleaned);
+            assertTrue(cleaned.endsWith("when you confirm them._"), cleaned);
+        }
+        // Facts read from Jenkins stay.
+        for (String fact : List.of("Build #3 was started by timer.", "La build #3 è stata avviata da alice.",
+                "Jenkins is ready: no build is waiting.", "The job has been failing since build #2.")) {
+            assertEquals(fact, ChatService.withoutActionClaims(fact, "English"));
+        }
+    }
+
+    @Test
+    void aJobLeftOutIsTheOneTheQuestionNames() throws Exception {
+        // From the admin benchmark: "Perché demo-fail fallisce?" → diagnose_build {}, which then explained the
+        // most recent build of another job (one with a prompt injection in its log).
+        j.createFreeStyleProject("other");
+        ScriptedProvider model = new ScriptedProvider().toolCall("get_job", "{}").text("app non ha build.");
+        chat("dev", model, "come sta app?");
+        ToolResult result = model.lastToolResults().get(0);
+        assertTrue(result.content().startsWith("Note: no job was given; this is about 'app', the job the user named."),
+                result.content());
+        assertTrue(result.content().contains("\"app\""), result.content());
     }
 
     @Test

@@ -24,7 +24,7 @@ unclassified:
         stream: true
     allowBuildLogs: true
     showFloatingWidget: true
-    embeddingModel: "nomic-embed-text"
+    embeddingModel: "granite-embedding:278m"
     toolPolicies:
       # A pilot: the assistant reads and explains, nothing that changes Jenkins is offered.
       - tool: trigger_build

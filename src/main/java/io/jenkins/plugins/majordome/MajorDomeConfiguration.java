@@ -87,7 +87,7 @@ public class MajorDomeConfiguration extends GlobalConfiguration {
         save();
     }
 
-    /** The Ollama embedding model of semantic search (e.g. nomic-embed-text); empty: words only. */
+    /** The Ollama embedding model of semantic search (e.g. granite-embedding:278m); empty: words only. */
     public String getEmbeddingModel() {
         return embeddingModel == null ? "" : embeddingModel;
     }

@@ -194,14 +194,20 @@ public final class Reference {
 
     /** Whether a word of {@code question} is the full name of a job or folder the current user can see. */
     public static boolean namesJob(String question) {
+        return !jobsNamedIn(question).isEmpty();
+    }
+
+    /** The full names of the jobs and folders the current user can see that {@code question} names, in order. */
+    public static java.util.Set<String> jobsNamedIn(String question) {
         Jenkins jenkins = Jenkins.get();
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
         for (String w : question.split("[^\\p{L}\\p{N}_.\\-/]+")) {
             String name = w.replaceAll("^[./-]+|[./-]+$", "");
             if (!name.isEmpty() && jenkins.getItemByFullName(name) != null) {
-                return true;
+                out.add(name);
             }
         }
-        return false;
+        return out;
     }
 
     /** Step name → plugin id, for common steps: {@code guides/steps-plugins.properties}. */

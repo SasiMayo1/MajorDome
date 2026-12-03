@@ -38,7 +38,7 @@ public class QuietDownTool extends WriteTool {
     @Override
     public ObjectNode getInputSchema() {
         return Schema.object()
-                .bool("quiet", "true to stop starting new builds, false to go back to normal", true)
+                .bool("quiet", "true (the default) to stop starting new builds, false to go back to normal", false)
                 .string("reason", "Why, shown to users on every page", false)
                 .build();
     }
@@ -50,7 +50,8 @@ public class QuietDownTool extends WriteTool {
 
     private static boolean check(JsonNode args) throws ToolException {
         Jenkins.get().checkPermission(Jenkins.ADMINISTER);
-        boolean quiet = Args.requireBool(args, "quiet");
+        // Small models omit booleans: without it, the request is to prepare. The card shows which.
+        boolean quiet = !args.path("quiet").isBoolean() || args.path("quiet").asBoolean();
         if (Jenkins.get().isQuietingDown() == quiet) {
             throw new ToolException(quiet
                     ? "Jenkins is already preparing for shutdown: no new builds start."
