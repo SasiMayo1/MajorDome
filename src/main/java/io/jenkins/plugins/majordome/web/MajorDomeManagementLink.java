@@ -244,6 +244,50 @@ public class MajorDomeManagementLink extends ManagementLink {
         return HttpResponses.redirectTo(".#feedback");
     }
 
+    /** Guides the assistant proposed, waiting for an administrator. */
+    public List<io.jenkins.plugins.majordome.knowledge.GuideProposals.Proposal> getGuideProposals() {
+        return isAdministrator() ? io.jenkins.plugins.majordome.knowledge.GuideProposals.get().list() : List.of();
+    }
+
+    public List<io.jenkins.plugins.majordome.knowledge.KnowledgePacks.Pack> getKnowledgePacks() {
+        return isAdministrator() ? io.jenkins.plugins.majordome.knowledge.KnowledgePacks.get().list() : List.of();
+    }
+
+    @RequirePOST
+    public HttpResponse doApproveGuide(@QueryParameter String id) throws IOException {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        io.jenkins.plugins.majordome.knowledge.GuideProposals.get().approve(Util.fixNull(id));
+        return HttpResponses.redirectTo(".#knowledge");
+    }
+
+    @RequirePOST
+    public HttpResponse doRejectGuide(@QueryParameter String id) throws IOException {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        io.jenkins.plugins.majordome.knowledge.GuideProposals.get().reject(Util.fixNull(id));
+        return HttpResponses.redirectTo(".#knowledge");
+    }
+
+    @RequirePOST
+    public HttpResponse doInstallPack(@QueryParameter String url, @QueryParameter String sha256) {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        try {
+            io.jenkins.plugins.majordome.knowledge.KnowledgePacks.get().install(Util.fixNull(url), Util.fixNull(sha256));
+            return HttpResponses.redirectTo(".#knowledge");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return HttpResponses.redirectTo(".?knowledgeError=interrupted#knowledge");
+        } catch (IOException | IllegalArgumentException e) {
+            return HttpResponses.redirectTo(".?knowledgeError=" + Util.rawEncode(String.valueOf(e.getMessage())) + "#knowledge");
+        }
+    }
+
+    @RequirePOST
+    public HttpResponse doRemovePack(@QueryParameter String id) throws IOException {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        io.jenkins.plugins.majordome.knowledge.KnowledgePacks.get().remove(Util.fixNull(id));
+        return HttpResponses.redirectTo(".#knowledge");
+    }
+
     @RequirePOST
     public HttpResponse doApprove(@QueryParameter String id) {
         Jenkins.get().checkPermission(Jenkins.ADMINISTER);

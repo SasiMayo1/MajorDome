@@ -24,6 +24,7 @@ public class MajorDomeConfiguration extends GlobalConfiguration {
     private int maxToolIterations = 10;
     private int proposalTtlMinutes = 10;
     private boolean allowBuildLogs = true;
+    private String embeddingModel = "";
     private boolean showFloatingWidget = true;
     private long monthlyTokenBudget;
     private double inputCostPerMillionTokens;
@@ -83,6 +84,17 @@ public class MajorDomeConfiguration extends GlobalConfiguration {
     @DataBoundSetter
     public void setProposalTtlMinutes(int proposalTtlMinutes) {
         this.proposalTtlMinutes = Math.max(1, Math.min(120, proposalTtlMinutes));
+        save();
+    }
+
+    /** The Ollama embedding model of semantic search (e.g. nomic-embed-text); empty: words only. */
+    public String getEmbeddingModel() {
+        return embeddingModel == null ? "" : embeddingModel;
+    }
+
+    @DataBoundSetter
+    public void setEmbeddingModel(String embeddingModel) {
+        this.embeddingModel = embeddingModel == null ? "" : embeddingModel.trim();
         save();
     }
 

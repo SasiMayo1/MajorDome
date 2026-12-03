@@ -186,6 +186,72 @@
           </j:otherwise>
         </j:choose>
         <p class="jenkins-!-color-secondary">${%feedback.help}</p>
+
+        <h2 id="knowledge">${%knowledge.title}</h2>
+        <j:set var="knowledgeError" value="${request2.getParameter('knowledgeError')}"/>
+        <j:if test="${knowledgeError != null}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-knowledge-error">${knowledgeError}</div>
+        </j:if>
+        <h3>${%knowledge.proposals}</h3>
+        <j:set var="guides" value="${it.guideProposals}"/>
+        <j:choose>
+          <j:when test="${guides.isEmpty()}">
+            <p class="jenkins-!-color-secondary" id="majordome-no-guides">${%knowledge.noProposals}</p>
+          </j:when>
+          <j:otherwise>
+            <j:forEach var="g" items="${guides}">
+              <div class="jenkins-alert jenkins-alert-info majordome-guide-proposal">
+                <p><b>${g.title()}</b> · ${g.user()} · ${g.time()}</p>
+                <p class="jenkins-!-color-secondary">keywords: ${g.keywords()}</p>
+                <pre style="white-space:pre-wrap">${g.body()}</pre>
+                <form method="post" action="approveGuide" style="display:inline">
+                  <input type="hidden" name="id" value="${g.id()}"/>
+                  <button type="submit" class="jenkins-button jenkins-button--primary">${%knowledge.approve}</button>
+                </form>
+                <form method="post" action="rejectGuide" style="display:inline">
+                  <input type="hidden" name="id" value="${g.id()}"/>
+                  <button type="submit" class="jenkins-button">${%knowledge.reject}</button>
+                </form>
+              </div>
+            </j:forEach>
+          </j:otherwise>
+        </j:choose>
+        <h3>${%knowledge.packs}</h3>
+        <table class="jenkins-table jenkins-table--small" id="majordome-packs">
+          <thead>
+            <tr>
+              <th>${%knowledge.pack}</th>
+              <th>${%knowledge.version}</th>
+              <th>${%knowledge.license}</th>
+              <th>${%knowledge.guides}</th>
+              <th/>
+            </tr>
+          </thead>
+          <tbody>
+            <j:forEach var="p" items="${it.knowledgePacks}">
+              <tr>
+                <td>${p.title()} <span class="jenkins-!-color-secondary">(${p.id()})</span></td>
+                <td>${p.version()}</td>
+                <td>${p.license()}</td>
+                <td>${p.guides()}</td>
+                <td>
+                  <form method="post" action="removePack" style="display:inline">
+                    <input type="hidden" name="id" value="${p.id()}"/>
+                    <button type="submit" class="jenkins-button jenkins-button--tertiary">${%Delete}</button>
+                  </form>
+                </td>
+              </tr>
+            </j:forEach>
+          </tbody>
+        </table>
+        <form method="post" action="installPack">
+          <p>
+            <input type="text" name="url" class="jenkins-input" placeholder="https://…/pack.zip" style="width:40em"/>
+            <input type="text" name="sha256" class="jenkins-input" placeholder="SHA-256" style="width:40em"/>
+            <button type="submit" class="jenkins-button">${%knowledge.install}</button>
+          </p>
+        </form>
+        <p class="jenkins-!-color-secondary">${%knowledge.help}</p>
       </j:if>
 
       <h2 id="audit">${%Audit log}</h2>

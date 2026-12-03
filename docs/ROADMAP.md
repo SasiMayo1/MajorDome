@@ -511,10 +511,31 @@ plugin, quindi la conoscenza sta nel plugin e il modello la legge:
 #### Conoscenza estesa (decisa il 2026-12-03)
 Guide su Jenkins, rete, sviluppo (Java, Python, Go, Node…), Docker e Compose,
 Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
-- [ ] **Pacchetti di conoscenza scaricabili** dalla pagina *Modello locale*, come i
-      modelli: troppo grandi per il `.hpi`, e ognuno sceglie quelli che gli servono
-- [ ] **Ricerca semantica** con un modello di embedding di Ollama (~300 MB): con
-      corpus grandi la ricerca a parole chiave non basta
+- [x] **Pacchetti di conoscenza** (2026-12-03), nella pagina admin, sezione
+      *Conoscenza*: uno zip di guide nel formato di quelle incluse (`# Titolo`,
+      riga `keywords:`, testo) con un `pack.json` facoltativo (id, titolo,
+      versione, licenza), installato da URL **solo se lo SHA-256 corrisponde**;
+      anche `file://`, per le VM senza internet. Si prendono solo i `.md` (max
+      512 KB l'uno, 2.000 guide, zip max 50 MB), niente percorsi. Stanno in
+      `$JENKINS_HOME/majordome/knowledge/<id>/`, si rimuovono con un clic, audit
+      `knowledge_pack_installed` / `_removed`. Cercati insieme alle guide
+      incluse; il peso delle parole rare si calcola su tutte le guide (con un
+      pacchetto di una guida sola, calcolato sul pacchetto, valeva zero)
+  - [ ] **Scrivere i pacchetti** (contenuti, licenze verificate una per una) e
+        pubblicarli come asset delle release con il loro SHA-256, più un
+        catalogo nella pagina per installarli senza copiare l'URL
+- [x] **Ricerca semantica** (2026-12-03): un modello di embedding di Ollama
+      (es. `nomic-embed-text`, ~300 MB) indicato dall'admin nella configurazione
+      (avanzate); vuoto = solo parole. Domanda e guide diventano vettori (via
+      `/api/embed`, con i prefissi `search_query:`/`search_document:`); una guida
+      vicina nel significato prende punti in più anche senza parole in comune
+      (sotto una similarità di 0,55 nessun punto; 0,80 vale 10 punti). Le guide
+      si indicizzano in background la prima volta che vengono cercate, quindi le
+      prime domande usano solo le parole; se il modello non risponde si torna
+      alle parole per un minuto
+  - [ ] Misurare con il benchmark soglia e punti (0,55 / 40) con
+        `nomic-embed-text` vero, e il costo in tempo su CPU
+  - [ ] Salvare i vettori su disco, per non ricalcolarli a ogni riavvio
 - [ ] Fonti: documentazione ufficiale con licenza che ne permetta il riuso
       citandola (da verificare una per una: Jenkins CC BY-SA, Kubernetes CC BY,
       Docker Apache 2.0, PowerShell CC BY, Python PSF, Go CC BY, OWASP CC BY-SA,
@@ -522,10 +543,14 @@ Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
 - [ ] Priorità a ciò che compare nei log delle build: errori di Maven, Gradle, npm,
       pip, go; Docker; Git; rete (DNS, proxy, certificati); CVE nelle dipendenze.
       Il pilota dirà quali servono di più
-- [ ] **Il modello propone, l'admin approva**: quando risolve qualcosa che le guide
-      non coprono, propone una voce nuova, che un admin approva o scarta nella
-      pagina admin. Mai scrittura diretta: un 3B accumulerebbe i propri errori, e
-      una prompt injection letta nei log finirebbe nelle guide di tutti
+- [x] **Il modello propone, l'admin approva** (2026-12-03): tool `propose_guide`
+      (titolo, parole chiave, testo, max 4.000 caratteri), solo quando l'utente
+      chiede di ricordare o documentare; l'utente conferma l'invio, poi un admin
+      approva o rifiuta nella sezione *Conoscenza* della pagina admin. Le
+      approvate vanno nel pacchetto `site` e sono cercate come le altre. Mai
+      scrittura diretta: un 3B accumulerebbe i propri errori, e una prompt
+      injection letta nei log finirebbe nelle guide di tutti. Segreti oscurati,
+      massimo 200 in attesa, audit `guide_proposed` / `_approved` / `_rejected`
 - [ ] Aggiornamenti automatici solo da fonti sicure: nuove versioni dei pacchetti,
       e gli step dei plugin installati (già letti dal Jenkins stesso)
 

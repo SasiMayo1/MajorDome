@@ -78,8 +78,22 @@ not quantize the KV cache (25% slower on a CPU).
 | `replay_build` | write (confirmed) | users with Run/Replay: replays a Pipeline build with one piece of its script changed; the job does not change |
 | `run_readonly_script` | write (confirmed) | administrators (Overall/SystemRead), with Script Security: a short Groovy script in the sandbox with a read-only allowlist (getters of jobs, builds, nodes, queue; no secrets, files, logs, configuration or changes), 10 s, output redacted |
 | `run_admin_script` | write (confirmed) | administrators, **off until enabled in the tool policies**: a Groovy script as in the Script Console; the card shows the code, the risks the plugin finds in it, and a warning when the conversation read text written by others |
+| `propose_guide` | write (confirmed) | users with Overall/Read, when they ask to remember or document something: the guide waits for an administrator, who approves or rejects it in Manage Jenkins → MajorDome → Knowledge |
 
 Other plugins can add tools by extending `ReadTool` or `WriteTool` with `@Extension`.
+
+## Knowledge
+
+The reference the assistant reads comes from the guides bundled with the plugin, the Pipeline steps installed
+on the controller, **knowledge packs** and the guides administrators approved. In *Manage Jenkins → MajorDome →
+Knowledge* an administrator installs a pack from a URL (`https://` or, on a VM without internet, `file://`) and
+its SHA-256: a zip of guides (`# Title`, a `keywords:` line, the text) with an optional `pack.json` (`id`,
+`title`, `version`, `license`). The same section lists the guides the assistant proposed (`propose_guide`),
+to approve or reject.
+
+**Semantic search** is off by default. To turn it on, pull an Ollama embedding model (e.g. `nomic-embed-text`,
+about 300 MB) and enter its name in *Manage Jenkins → System → MajorDome → Advanced → Embedding model*: a guide
+close in meaning to the question is then found even when it shares no word with it.
 
 ## Setup
 
