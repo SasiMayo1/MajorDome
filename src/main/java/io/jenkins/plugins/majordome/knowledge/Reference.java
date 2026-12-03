@@ -61,7 +61,106 @@ public final class Reference {
                             + " plugins; then the step works without changing the Jenkinsfile.",
                     100, true));
         }
+        out.addAll(knownErrors(query.text()));
+        out.addAll(codeChecks(query.text()));
         out.addAll(docs.subList(0, Math.min(max, docs.size())));
+        return out;
+    }
+
+    /** The "Common errors" of the Jenkins basics sheet: the quoted messages of each entry, and the entry. */
+    record KnownError(List<String> messages, String explanation) {}
+
+    private static volatile List<KnownError> knownErrors;
+
+    static List<KnownError> knownErrorCatalog() {
+        List<KnownError> k = knownErrors;
+        if (k == null) {
+            k = parseKnownErrors(basicsSheet());
+            knownErrors = k;
+        }
+        return k;
+    }
+
+    static String basicsSheet() {
+        try (InputStream in = Reference.class.getResourceAsStream("jenkins-basics.md")) {
+            return in == null ? "" : new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            LOGGER.log(Level.WARNING, "Cannot read the Jenkins basics", e);
+            return "";
+        }
+    }
+
+    /**
+     * Entries like {@code - "Message one" / "Message two": cause}. In a message, {@code 'x'} and {@code ...}
+     * stand for any text, so only the part before them has to appear in the question.
+     */
+    static List<KnownError> parseKnownErrors(String sheet) {
+        List<KnownError> out = new ArrayList<>();
+        java.util.regex.Pattern quoted = java.util.regex.Pattern.compile("\"([^\"]+)\"");
+        for (String line : sheet.split("\n")) {
+            if (!line.startsWith("- \"")) {
+                continue;
+            }
+            int colon = line.indexOf("\": ");
+            if (colon < 0) {
+                continue;
+            }
+            List<String> messages = new ArrayList<>();
+            java.util.regex.Matcher m = quoted.matcher(line.substring(0, colon + 1));
+            while (m.find()) {
+                String msg = m.group(1).split("'x'|\\.\\.\\.", 2)[0].strip();
+                if (msg.length() >= 12) { // shorter is too common to mean this error
+                    messages.add(msg.toLowerCase(Locale.ROOT));
+                }
+            }
+            if (!messages.isEmpty()) {
+                out.add(new KnownError(messages, line.substring(2).strip()));
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** The known errors quoted in {@code text}, as exact documents. */
+    static List<JenkinsDocs.Doc> knownErrors(String text) {
+        String lower = text.toLowerCase(Locale.ROOT);
+        List<JenkinsDocs.Doc> out = new ArrayList<>();
+        for (KnownError e : knownErrorCatalog()) {
+            if (e.messages().stream().anyMatch(lower::contains)) {
+                out.add(new JenkinsDocs.Doc("MajorDome list of common Jenkins errors", "Known Jenkins error",
+                        "This error and its cause: " + e.explanation(), 100, true));
+            }
+        }
+        return out;
+    }
+
+    /** {@code sh "…${…}…"} (or bat, powershell): a double-quoted command that Groovy interpolates. */
+    private static final java.util.regex.Pattern INTERPOLATED_COMMAND = java.util.regex.Pattern.compile(
+            "\\b(sh|bat|powershell)\\s*\\(?\\s*(script:\\s*)?\"[^\"\\n]*\\$\\{?\\w+");
+
+    /**
+     * Whether code in {@code text} passes a secret to sh, bat or powershell in a double-quoted, Groovy-interpolated
+     * string. The agent warns the user itself: in the benchmark a 3B model, given the explanation, still told
+     * the user the code was safe.
+     */
+    public static boolean interpolatesSecret(String text) {
+        boolean credentials = text.contains("withCredentials") || text.contains("credentials(")
+                || java.util.regex.Pattern.compile("(?i)\\$\\{?\\w*(pass|pwd|psw|token|secret|key)\\w*").matcher(text).find();
+        return credentials && INTERPOLATED_COMMAND.matcher(text).find();
+    }
+
+    /** Checks of the Jenkinsfile code quoted in {@code text}, for mistakes too costly to leave to the model. */
+    static List<JenkinsDocs.Doc> codeChecks(String text) {
+        List<JenkinsDocs.Doc> out = new ArrayList<>();
+        if (interpolatesSecret(text)) {
+            out.add(new JenkinsDocs.Doc("MajorDome check of the code in the question", "Secret interpolated by Groovy",
+                    "The code in the question is NOT safe: in sh \"...${VAR}...\" (double quotes) Groovy puts the"
+                            + " secret into the command text before the shell runs it, so it can end up in the"
+                            + " log, in the process list and in the Pipeline's stored script, and Jenkins warns"
+                            + " \"A secret was passed to sh using Groovy String interpolation, which is insecure\"."
+                            + " Fix: single quotes, so that the shell expands the variables:"
+                            + " sh 'curl -u \"$USER:$PASS\" https://...' inside the same withCredentials block.",
+                    100, true));
+        }
         return out;
     }
 

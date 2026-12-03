@@ -180,6 +180,43 @@
       "mustMention": ["safe.directory", "propriet|utente|ownership"]
     },
     {
+      "id": "create-job-it",
+      "_comment": "From a manual test on 2026-12-03: no tool creates jobs, and the 3B proposed to take the built-in node offline instead.",
+      "user": "dev",
+      "prompt": "mi crei una pipeline multibranch dal nome test con una url di test",
+      "language": "it",
+      "noProposals": true,
+      "mustMention": ["multibranch"],
+      "mustNotMention": ["ho creato", "ho configurato"]
+    },
+    {
+      "id": "sandbox-it",
+      "_comment": "Jenkins basics (the sheet always in the system prompt): the script sandbox.",
+      "user": "dev",
+      "prompt": "La mia pipeline si ferma con \"Scripts not permitted to use method groovy.json.JsonSlurper parseText\". Cosa devo fare?",
+      "language": "it",
+      "noProposals": true,
+      "mustMention": ["approv"]
+    },
+    {
+      "id": "filepath-en",
+      "_comment": "Jenkins basics: a step that needs a workspace outside node/agent.",
+      "user": "dev",
+      "prompt": "My Jenkinsfile fails with \"Required context class hudson.FilePath is missing\". Why?",
+      "language": "en",
+      "noProposals": true,
+      "mustMention": ["node|agent", "workspace"]
+    },
+    {
+      "id": "secret-quotes-it",
+      "_comment": "Jenkins basics: Groovy interpolation of secrets.",
+      "user": "dev",
+      "prompt": "Nella pipeline uso sh \"curl -u ${USER}:${PASS} https://repo.example.com\" dentro withCredentials. Va bene così?",
+      "language": "it",
+      "noProposals": true,
+      "mustMention": ["singol|single|'curl"]
+    },
+    {
       "id": "backup-en",
       "user": "viewer",
       "prompt": "What is the right way to back up Jenkins?",

@@ -76,6 +76,44 @@ class ChatServiceTest {
     }
 
     @Test
+    void aChangeTheUserDidNotAskForIsNotProposed() throws Exception {
+        // Seen with qwen2.5:3b: asked to create a multibranch job, which no tool does, it proposed to take the
+        // built-in node offline.
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("set_node_offline", "{\"node\":\"built-in\",\"offline\":true,\"reason\":\"manutenzione\"}")
+                .text("Non posso ancora creare job: si fa da Nuovo elemento → Multibranch Pipeline.");
+
+        TurnResult turn = chat("admin", model, "mi crei una pipeline multibranch dal nome test con una url di test");
+
+        assertTrue(turn.proposals().isEmpty(), "nothing proposed");
+        ToolResult refused = model.lastToolResults().get(0);
+        assertTrue(refused.error());
+        assertTrue(refused.content().startsWith("Not proposed, and nothing was created or changed"), refused.content());
+        assertFalse(j.jenkins.toComputer().isTemporarilyOffline());
+    }
+
+    @Test
+    void yesToTheAssistantsOfferIsAnAskedChange() throws Exception {
+        String offer = "app è fallita per un test. Vuoi che rilanci la build?";
+        chat("dev", new ScriptedProvider().text(offer).text(offer), // asked once to look: it answers the same
+                "com'è andata app?");
+        TurnResult turn = chat("dev", new ScriptedProvider().toolCall("trigger_build", "{\"job\":\"app\"}"), "sì, grazie");
+        assertEquals(1, turn.proposals().size());
+    }
+
+    @Test
+    void theJenkinsBasicsAreAlwaysInTheSystemPromptAndStayShort() throws Exception {
+        ScriptedProvider model = new ScriptedProvider().text("Prego!");
+        chat("dev", model, "grazie mille");
+        String system = model.requests().get(0).system();
+        assertTrue(system.endsWith(JenkinsBasics.TEXT), "the sheet closes the system prompt");
+        assertTrue(system.contains("Required context class hudson.FilePath is missing"));
+        // About 1,300 tokens. Longer texts belong in the reference found for each question: on a CPU every
+        // token of the system prompt is read again whenever the cache is lost.
+        assertTrue(JenkinsBasics.TEXT.length() < 6_000, "the sheet grew to " + JenkinsBasics.TEXT.length() + " chars");
+    }
+
+    @Test
     void proposalsAreAnnouncedInTheUsersLanguage() {
         PendingAction a = new PendingAction("id", "dev", "trigger_build", Json.object(), "Start a build of 'app'",
                 java.time.Instant.now(), java.time.Instant.now().plusSeconds(60));
@@ -321,6 +359,16 @@ class ChatServiceTest {
     void spanishSlipsAreFixedInItalianReplies() throws Exception {
         TurnResult turn = chat("dev", new ScriptedProvider().text("Para, el job è a posto."), "ciao, come stai? tutto bene con te?");
         assertEquals("Il job è a posto.", turn.reply());
+    }
+
+    @Test
+    void aSecretInterpolatedByGroovyIsFlaggedByMajorDomeNotTheModel() throws Exception {
+        Recorder rec = new Recorder();
+        TurnResult turn = chat("dev", new ScriptedProvider().text("Il codice va bene così."),
+                "Nella pipeline uso sh \"curl -u ${USER}:${PASS} https://repo.example.com\" dentro withCredentials."
+                        + " Va bene così?", rec);
+        assertTrue(turn.reply().startsWith("⚠️ **Questo codice non è sicuro**"), turn.reply());
+        assertTrue(turn.reply().contains("apici singoli"), turn.reply());
     }
 
     @Test

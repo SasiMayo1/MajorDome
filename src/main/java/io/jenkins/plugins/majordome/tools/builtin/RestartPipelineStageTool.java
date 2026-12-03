@@ -25,6 +25,11 @@ import org.jenkinsci.plugins.pipeline.modeldefinition.actions.RestartDeclarative
 public class RestartPipelineStageTool extends WriteTool {
 
     @Override
+    public java.util.List<String> requestWords() {
+        return java.util.List.of("stage", "riavvi", "restart", "ripart", "rilanci", "retry", "riprov", "rerun");
+    }
+
+    @Override
     public String getName() {
         return "restart_pipeline_stage";
     }

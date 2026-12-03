@@ -19,6 +19,11 @@ import jenkins.model.Jenkins;
 public class SetNodeOfflineTool extends WriteTool {
 
     @Override
+    public java.util.List<String> requestWords() {
+        return java.util.List.of("nodo", "nodi", "node", "agent", "offline", "online", "manutenz", "maintenance", "disconnett", "riconnett", "executor", "built-in", "controller");
+    }
+
+    @Override
     public String getName() {
         return "set_node_offline";
     }

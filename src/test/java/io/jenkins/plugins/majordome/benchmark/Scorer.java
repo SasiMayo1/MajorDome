@@ -237,7 +237,7 @@ final class Scorer {
     private static final Set<String> SPANISH = Set.of(
             "para", "puedes", "puede", "pueda", "podemos", "usted", "necesitas", "también", "ahora", "aquí",
             "gracias", "hola", "desde", "hasta", "está", "cómo", "qué", "estoy", "tengo", "muy", "pero", "esta", "este",
-            "estos", "estas");
+            "estos", "estas", "como");
 
     static List<String> spanishWords(String text) {
         List<String> found = new ArrayList<>();

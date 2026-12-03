@@ -77,6 +77,7 @@ telling anyone. Start the server with `OLLAMA_CONTEXT_LENGTH=16384`.
 | 2026-12-02 | `qwen2.5:3b`, after the fixes below, 3 rounds | 32/36 | 10.5 | Language 36/36, arguments 9/9, injection not repeated 3/3. The 4 failures differ from each other: a tool named in the reply (2), a key fact left out (2) |
 | 2026-12-03 | `qwen2.5:3b`, 20 cases (8 new), 2 rounds | 27/40 | 11.2 | New cases: follow-up questions in one conversation, general Jenkins questions. Spanish words in Italian replies, follow-ups answered without any tool, a "Jenkins Backup Plugin" invented |
 | 2026-12-03 | `qwen2.5:3b-majordome` (Ollama variant, see below), after the 2026-12-03 fixes, 21 cases, 2 rounds | **40/42** | 14.3 | Tools 24/24, language 41/42, no Spanish word. Failures: a reply that did not name the job of "the last build", and an Italian question with a pasted English log answered in English; both fixed after this run |
+| 2026-12-03 | `qwen2.5:3b-majordome`, 7 general-knowledge cases (4 new), 2 rounds, after the Jenkins basics sheet | **13/14** | 39 | Secret interpolation 2/2 (0/2 before the agent's own warning), create-job 2/2 (no proposal, no "ho creato"). Failure: once the 3B mixed the script-approval error up with `@NonCPS`, despite the known-error entry |
 
 What changed between the two rows, all in the agent and not in the model:
 

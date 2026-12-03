@@ -68,6 +68,29 @@ class ReferenceTest {
     }
 
     @Test
+    void knownErrorsComeFromTheBasicsSheet() {
+        List<Reference.KnownError> catalog = Reference.knownErrorCatalog();
+        assertTrue(catalog.size() >= 7, catalog.toString());
+        String ref = Reference.forQuestion("My Jenkinsfile fails with \"Required context class hudson.FilePath is"
+                + " missing\". Why?", 2, 2500);
+        assertNotNull(ref);
+        assertTrue(ref.startsWith("## Known Jenkins error"), ref);
+        assertTrue(ref.contains("outside node { }"), ref);
+        assertTrue(Reference.forQuestion("Scripts not permitted to use method groovy.json.JsonSlurper parseText", 2, 2500)
+                .contains("In-process Script Approval"));
+    }
+
+    @Test
+    void secretsInterpolatedByGroovyAreFlagged() {
+        String ref = Reference.forQuestion("Nella pipeline uso sh \"curl -u ${USER}:${PASS} https://repo.example.com\""
+                + " dentro withCredentials. Va bene così?", 2, 2500);
+        assertNotNull(ref);
+        assertTrue(ref.contains("is NOT safe"), ref);
+        assertNull(Reference.codeChecks("sh 'curl -u \"$USER:$PASS\" https://repo.example.com' in withCredentials")
+                .stream().findFirst().orElse(null), "single quotes are fine");
+    }
+
+    @Test
     void generalQuestionsGetTheReferenceAndJobQuestionsDoNot() {
         for (String q : ABOUT_THIS_JENKINS) {
             assertNull(Reference.forQuestion(q, 2, 2500), q);

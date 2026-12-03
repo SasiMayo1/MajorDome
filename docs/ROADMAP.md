@@ -293,6 +293,14 @@ Piattaforma:
     memoria e scadono dopo 24 ore (proprietà di sistema
     `…ApprovalStore.ttlHours`) o a un riavvio. Audit: `approval_requested`,
     `approval_denied`, e `action_executed` / `action_failed` con `requestedBy`
+- [x] **Solo le modifiche chieste** (2026-12-03): ogni tool di scrittura dichiara
+      l'inizio delle parole con cui un utente lo chiede (italiano e inglese:
+      "ferm", "abort", "nodo", "offline"…). Se né il messaggio dell'utente né la
+      domanda dell'assistente a cui risponde ("Vuoi che rilanci la build?" → "sì")
+      ne contiene una, la proposta non viene creata e il modello riceve "l'utente
+      non l'ha chiesto". Trovato in una prova manuale: chiesto di creare un job
+      multibranch (nessun tool lo fa), il 3B aveva proposto di mettere offline il
+      nodo built-in
 - [x] Pagina admin (2026-12-02): *Gestisci Jenkins → MajorDome*
       (`/manage/majordome-admin`, serve Overall/SystemRead per vederla e
       Overall/Administer per approvare). Contiene:
@@ -369,12 +377,26 @@ plugin, quindi la conoscenza sta nel plugin e il modello la legge:
       dice quale plugin lo fornisce
 - [x] Errori comuni di checkout Git (dubious ownership, publickey, host key,
       timeout), da un errore reale incollato in chat (2026-12-03)
-- [ ] **Foglio base di Jenkins sempre nel prompt** (deciso il 2026-12-03): 1–1,5k
+- [x] **Foglio base di Jenkins sempre nel prompt** (deciso e fatto il 2026-12-03,
+      `knowledge/jenkins-basics.md`, ~4.700 caratteri; un test impedisce che superi
+      i 6.000; tre casi del benchmark sulle trappole che copre): 1–1,5k
       token con quello su cui non deve mai sbagliare (scheletro della Declarative,
       dichiarativa vs scripted, controller/agent/executor/workspace, credenziali,
       trappole classiche). Non l'intera documentazione: non ci sta nei 16k di
       contesto, su CPU allungherebbe ogni turno di minuti e un 3B ragiona peggio
       con contesti lunghi
+  - [x] **Errori noti**: la sezione "errori comuni" del foglio è anche un catalogo.
+        Se la domanda contiene uno di quei messaggi ("Required context class
+        hudson.FilePath is missing", "Scripts not permitted…"), la voce va in cima
+        al riferimento come spiegazione esatta
+  - [x] **Segreti interpolati da Groovy**: se il codice nella domanda usa
+        `sh "…${PASS}…"` con delle credenziali, l'avviso ("non è sicuro, usa gli
+        apici singoli") lo scrive MajorDome all'inizio della risposta, non il
+        modello: nel benchmark il 3B, pur avendo la spiegazione, diceva che il
+        codice andava bene
+  - [x] Una nota dopo la domanda ricorda di basarsi sul riferimento e la lingua
+        della risposta (i modelli piccoli guardano la fine del prompt). Non
+        chiamarla "nota privata": il 3B l'ha scambiata per un tool `private_note`
 - [ ] Il pacchetto Jenkins completo sempre installato (non facoltativo) e cercato
       per primo; se il riferimento non copre la domanda, il modello lo dice
 
@@ -410,6 +432,9 @@ Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
       (serve Run/Replay), solo per Pipeline nella sandbox
 - [ ] Script brevi (Bash, PowerShell, Groovy in `script {}`): il 3B regge fino a
       20–30 righe; oltre, da misurare con il benchmark per decidere l'addestramento
+- [ ] **Creazione di job** (Pipeline, Multibranch con URL del repository e
+      credenziale, cartelle) come proposta con anteprima della configurazione;
+      serve Item/Create. Oggi nessun tool lo fa e il modello lo dice
 - [ ] Strumenti dedicati al posto degli usi tipici della Script Console (job che
       usano una credenziale, build bloccate, pulizia delle build vecchie, job che
       usano un plugin) e la console solo come descritto in Fase 2

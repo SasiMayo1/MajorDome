@@ -32,6 +32,11 @@ import jenkins.model.ParameterizedJobMixIn;
 public class TriggerBuildTool extends WriteTool {
 
     @Override
+    public java.util.List<String> requestWords() {
+        return java.util.List.of("build", "avvi", "lanci", "partire", "parti", "esegu", "start", "run", "trigger", "deploy", "rilanci", "kick off", "schedul");
+    }
+
+    @Override
     public String getName() {
         return "trigger_build";
     }

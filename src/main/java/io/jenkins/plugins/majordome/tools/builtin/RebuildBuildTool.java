@@ -40,6 +40,11 @@ public class RebuildBuildTool extends WriteTool {
     static final int MAX_SHOWN_CHARS = 200;
 
     @Override
+    public java.util.List<String> requestWords() {
+        return java.util.List.of("rebuild", "rilanci", "rifai", "ripet", "rieseg", "again", "di nuovo", "build", "rerun", "retry", "riprov", "re-run");
+    }
+
+    @Override
     public String getName() {
         return "rebuild_build";
     }

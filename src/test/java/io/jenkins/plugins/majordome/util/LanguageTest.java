@@ -30,6 +30,9 @@ class LanguageTest {
                 Language.withoutSpanishSlips("Usa `para el` e\n```\ndef para = 1\n```\npara ejemplo"));
         assertEquals("Questa è la build #1 del job injected.", Language.withoutSpanishSlips("Esta è la build #1 del job injected."));
         assertEquals("Tutto a posto.", Language.withoutSpanishSlips("Tutto a posto."));
+        // Names are left alone: a job como-server, a folder para/deploy, a file el.yaml.
+        assertEquals("Il job como-server e para/deploy usano el.yaml, come detto.",
+                Language.withoutSpanishSlips("El job como-server e para/deploy usano el.yaml, como detto."));
     }
 
     @Test

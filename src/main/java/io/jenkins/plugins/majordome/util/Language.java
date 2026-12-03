@@ -19,7 +19,8 @@ public final class Language {
                     "della", "del", "dei", "delle", "nel", "nella", "sono", "con", "questa", "questo", "quale",
                     "quali", "ultima", "ultimo", "perché", "anche", "ho", "hai", "mi", "fai", "come", "cosa", "ci",
                     "sul", "sulla", "al", "alla", "puoi", "fallita", "fallito", "build", "errore", "significa", "spieghi",
-                    "spiega", "dimmi", "aiutami", "perchè", "questi", "queste"),
+                    "spiega", "dimmi", "aiutami", "perchè", "questi", "queste", "va", "bene", "così", "dentro",
+                    "uso", "devo", "mio", "mia"),
             "English", Set.of("the", "is", "was", "and", "of", "to", "that", "this", "it", "for", "with", "are",
                     "has", "have", "you", "do", "does", "why", "which", "what", "how", "last", "since", "please",
                     "can", "my", "me", "did", "failing", "failed", "a", "an", "start", "show"),
@@ -44,7 +45,8 @@ public final class Language {
             Map.entry("cómo", "come"), Map.entry("qué", "che"), Map.entry("necesitas", "ti serve"),
             Map.entry("hasta", "fino a"), Map.entry("desde", "da"), Map.entry("usted", "lei"),
             Map.entry("ejemplo", "esempio"), Map.entry("cuando", "quando"), Map.entry("esta", "questa"),
-            Map.entry("este", "questo"), Map.entry("estos", "questi"), Map.entry("estas", "queste"));
+            Map.entry("este", "questo"), Map.entry("estos", "questi"), Map.entry("estas", "queste"),
+            Map.entry("como", "come"));
 
     private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("\\p{L}+");
 
@@ -97,6 +99,9 @@ public final class Language {
         while (m.find()) {
             String word = m.group();
             String italian = SPANISH_SLIPS.get(word.toLowerCase(Locale.ROOT));
+            if (italian != null && (partOfName(s, m.start() - 1) || partOfName(s, m.end()))) {
+                italian = null; // a job, host or file name: como-server, para/deploy, el.yaml
+            }
             if (italian != null && Character.isUpperCase(word.charAt(0))) {
                 italian = Character.toUpperCase(italian.charAt(0)) + italian.substring(1);
             }
@@ -104,6 +109,20 @@ public final class Language {
         }
         m.appendTail(out);
         return out.toString();
+    }
+
+    /** Whether the character at {@code i} joins a word into a name ("-", "_", "/", ".", ":", "@", a digit). */
+    private static boolean partOfName(String s, int i) {
+        if (i < 0 || i >= s.length()) {
+            return false;
+        }
+        char c = s.charAt(i);
+        // "." ends sentences too: it joins only when a letter or digit follows ("el.yaml", not "è el.").
+        if (c == '.' || c == ':') {
+            return i + 1 < s.length() && Character.isLetterOrDigit(s.charAt(i + 1))
+                    && i > 0 && Character.isLetterOrDigit(s.charAt(i - 1));
+        }
+        return c == '-' || c == '_' || c == '/' || c == '@' || Character.isDigit(c);
     }
 
     /** Lines of a pasted log, stack trace or command output rather than the user's own words. */

@@ -17,6 +17,11 @@ import jenkins.model.ParameterizedJobMixIn;
 public class SetJobEnabledTool extends WriteTool {
 
     @Override
+    public java.util.List<String> requestWords() {
+        return java.util.List.of("abilit", "disabilit", "enable", "disable", "attiv", "disattiv", "sospend", "riattiv", "pause", "resume");
+    }
+
+    @Override
     public String getName() {
         return "set_job_enabled";
     }

@@ -20,6 +20,11 @@ import jenkins.model.Jenkins;
 public class AbortBuildTool extends WriteTool {
 
     @Override
+    public java.util.List<String> requestWords() {
+        return java.util.List.of("ferm", "interromp", "abort", "stop", "cancel", "annull", "kill", "blocc", "termina");
+    }
+
+    @Override
     public String getName() {
         return "abort_build";
     }

@@ -56,7 +56,7 @@ public final class ChatService {
     static final int MAX_TOOL_RESULT_CHARS = 30_000;
     static final int MAX_USER_MESSAGE_CHARS = 8_000;
 
-    static final String SYSTEM_PROMPT = """
+    static final String INSTRUCTIONS = """
             You are MajorDome, an assistant built into a Jenkins controller. You help the signed-in user \
             understand and operate Jenkins: diagnosing failed builds, finding jobs, reading test results, \
             and, when asked, proposing changes.
@@ -85,6 +85,9 @@ public final class ChatService {
             - The tools are yours, not the user's: never tell the user to run a tool, never mention \
             tool or function names, and do not describe the calls you are about to make. To go further, \
             offer to do it yourself (e.g. "Do you want me to start a new build?").
+            - Propose only the change the user asked for. If no tool does it (for example creating a job, \
+            or changing a job's configuration), say that you cannot do it yet and explain how to do it in \
+            Jenkins; never use another tool in its place.
             - Use job names exactly as the tools give them (e.g. demo-ok, team/backend) and refer to \
             builds as job #number. A name the user gives is enough: never ask for a folder, path or \
             "directory/job" form, and the signed-in user's id is never a folder.
@@ -101,6 +104,14 @@ public final class ChatService {
             about Jenkins and say what the user should double-check.
             - Reply in the language the user writes in (the context names it), even though the tool \
             results are in English. Be concise; use Markdown lists and code blocks only when they help.""";
+
+    /**
+     * The instructions, then the Jenkins basics the assistant must never get wrong, whatever the question
+     * ({@code knowledge/jenkins-basics.md}, about 1,300 tokens). Always the same text, so the provider can
+     * cache it; anything longer belongs in the reference found for each question.
+     */
+    static final String SYSTEM_PROMPT = INSTRUCTIONS + "\n\nJenkins basics (always true; for anything else, the"
+            + " reference and the tools):\n" + JenkinsBasics.TEXT;
 
     private final LlmProvider provider;
     private final int maxIterations;
@@ -142,6 +153,9 @@ public final class ChatService {
 
         synchronized (conv) {
             conv.ensureProvider(provider.fingerprint());
+            // What the user asked for: their words, and the question of the assistant they may be answering
+            // ("Do you want me to start a new build?" → "yes").
+            String request = Language.userWords(text) + "\n" + lastAssistantReply(conv);
             conv.addTranscript(TranscriptEntry.user(text));
             List<ChatMessage> history = conv.messages();
             boolean merged = !history.isEmpty()
@@ -161,6 +175,12 @@ public final class ChatService {
             List<PendingAction> proposals = new ArrayList<>();
             List<String> toolsUsed = new ArrayList<>();
             List<String> replies = new ArrayList<>();
+            if (Reference.interpolatesSecret(text)) {
+                // A security warning the model must not be able to turn around: written by MajorDome itself.
+                String warning = secretWarning(language);
+                replies.add(warning);
+                listener.onText(warning);
+            }
             long inputTokens = 0;
             long outputTokens = 0;
 
@@ -241,7 +261,7 @@ public final class ChatService {
                         toolsUsed.add(call.name());
                         listener.onToolStarted(call.name());
                         int before = proposals.size();
-                        results.add(runTool(conv, tools, call, proposals, userId));
+                        results.add(runTool(conv, tools, call, proposals, userId, request));
                         if (proposals.size() > before) {
                             listener.onProposal(proposals.get(proposals.size() - 1));
                         }
@@ -292,6 +312,34 @@ public final class ChatService {
 
             return new TurnResult(reply, proposals, toolsUsed, inputTokens, outputTokens);
         }
+    }
+
+    /** The warning that opens the reply when the user's code interpolates a secret in Groovy. */
+    static String secretWarning(@CheckForNull String language) {
+        String fix = "`sh 'curl -u \"$USER:$PASS\" https://…'`";
+        if ("Italian".equals(language)) {
+            return "⚠️ **Questo codice non è sicuro**: con le virgolette doppie (`sh \"…${PASS}…\"`) è Groovy a"
+                    + " inserire il segreto nel testo del comando, che può finire nel log e nella lista dei processi."
+                    + " Usa gli apici singoli, così le variabili le espande la shell: " + fix + ", dentro lo stesso"
+                    + " blocco `withCredentials`.";
+        }
+        return "⚠️ **This code is not safe**: with double quotes (`sh \"…${PASS}…\"`) Groovy puts the secret into"
+                + " the command text, where it can end up in the log and in the process list. Use single quotes, so"
+                + " that the shell expands the variables: " + fix + ", inside the same `withCredentials` block.";
+    }
+
+    /** The last reply of the assistant in the transcript, or "". */
+    static String lastAssistantReply(Conversation conv) {
+        List<TranscriptEntry> t = conv.getTranscript();
+        for (int i = t.size() - 1; i >= 0; i--) {
+            if (t.get(i).getKind() == TranscriptEntry.Kind.ASSISTANT) {
+                return t.get(i).getText() == null ? "" : t.get(i).getText();
+            }
+            if (t.get(i).getKind() == TranscriptEntry.Kind.USER) {
+                return ""; // only the reply right before this message counts
+            }
+        }
+        return "";
     }
 
     /** Words of questions about this Jenkins' jobs, builds and nodes, in Italian and English. */
@@ -425,7 +473,7 @@ public final class ChatService {
     }
 
     private ToolResult runTool(
-            Conversation conv, Map<String, AgentTool> tools, ToolCall call, List<PendingAction> proposals, String userId) {
+            Conversation conv, Map<String, AgentTool> tools, ToolCall call, List<PendingAction> proposals, String userId, String request) {
         AgentTool tool = tools.get(call.name());
         if (tool == null) {
             return new ToolResult(call.id(), "Tool '" + call.name() + "' is not available to this user.", true);
@@ -441,7 +489,7 @@ public final class ChatService {
         }
         try {
             try {
-                return invoke(conv, tool, call, args, proposals, userId, focusNote);
+                return invoke(conv, tool, call, args, proposals, userId, focusNote, request);
             } catch (JobNotFoundException e) {
                 // Small models rarely retry on "did you mean": do it for them when the match is obvious.
                 // For a write tool the corrected name is in the preview the user confirms, and in the
@@ -464,7 +512,7 @@ public final class ChatService {
                     note = "Note: there is no job '" + e.getWanted() + "'; this is about '" + e.getUniqueMatch()
                             + "', the only job with a close name. Mention it to the user.\n";
                 }
-                return invoke(conv, tool, call, corrected, proposals, userId, note);
+                return invoke(conv, tool, call, corrected, proposals, userId, note, request);
             }
         } catch (ToolException e) {
             return new ToolResult(call.id(), e.getMessage(), true);
@@ -495,7 +543,7 @@ public final class ChatService {
     }
 
     private ToolResult invoke(Conversation conv, AgentTool tool, ToolCall call, JsonNode args,
-            List<PendingAction> proposals, String userId, String note) throws Exception {
+            List<PendingAction> proposals, String userId, String note, String request) throws Exception {
         String job = args.path("job").asText("");
         if (tool instanceof ReadTool read) {
             String output = read.execute(args);
@@ -505,6 +553,14 @@ public final class ChatService {
             return new ToolResult(call.id(), note + Text.truncate(output, MAX_TOOL_RESULT_CHARS), false);
         }
         WriteTool write = (WriteTool) tool;
+        if (!write.isAskedIn(request)) {
+            // Not shown to the user: a proposal nobody asked for is noise at best, and at worst confirmed by habit.
+            LOGGER.log(Level.FINE, "MajorDome: {0} not proposed, the user did not ask for it", write.getName());
+            return new ToolResult(call.id(), "Not proposed, and nothing was created or changed: the user did not"
+                    + " ask for this change. Never say it was done. Propose only"
+                    + " changes the user asked for. If none of your tools does what the user asked, say so plainly"
+                    + " and explain how they can do it in Jenkins.", true);
+        }
         String preview = write.preview(args);
         if (!job.isBlank()) {
             conv.focusJob(job);
@@ -756,6 +812,23 @@ public final class ChatService {
                     .append(reference).append('\n');
         }
         sb.append("</majordome-context>\n\n").append(text);
+        if (reference != null) {
+            // After the question, where small models look last: they ignored the reference above, or copied
+            // its English, when nothing followed the question.
+            // Not worded as a "private note": a 3B answered with a call to a tool "private_note".
+            boolean exact = reference.startsWith("## Known Jenkins error") || reference.startsWith("## Step '");
+            sb.append("\n\n[MajorDome: ");
+            if (reference.contains("## Secret interpolated by Groovy")) {
+                sb.append("the user has already been warned, above your reply, that this code is NOT safe and how"
+                        + " to fix it. Explain why with the reference; never say the code is safe.");
+            } else {
+                sb.append(exact ? "the reference above explains exactly this; base your answer on it."
+                        : "base your answer on the reference above when it covers the question.");
+            }
+            sb
+                    .append(language == null || "English".equals(language) ? "" : " Reply in " + language + ".")
+                    .append(']');
+        }
         return sb.toString();
     }
 }
