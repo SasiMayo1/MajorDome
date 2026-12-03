@@ -188,8 +188,9 @@ Tool utente:
       `pipeline-model-definition`, come `get_pipeline_stages`. Solo build
       completate e stage di primo livello (se lo stage non c'è, l'errore elenca
       quelli riavviabili); serve Job/Build. Usa lo script della build originale.
-      Il **replay con script modificato non si farà**: è esecuzione di Groovy
-      arbitrario (vedi Fase 2, Script Console)
+      Il replay con script modificato era escluso come Groovy arbitrario;
+      **rivisto il 2026-12-03**: si fa come proposta con diff, solo per i job la
+      cui Pipeline gira nella sandbox (vedi "Sviluppo assistito", Fase 3)
 - [x] Caso d'uso guida: **"perché è fallita questa build?"** (log + test +
       changeset + confronto con l'ultima build riuscita): tool `diagnose_build`
       che mette insieme tutto in una chiamata (ultima build riuscita, da quante
@@ -302,7 +303,24 @@ Piattaforma:
     della hash chain** (avviso rosso con la riga da cui la catena si rompe)
   - [ ] Da valutare: notificare gli admin (email) quando una modifica aspetta,
         e salvare le richieste in attesa su disco perché sopravvivano a un riavvio
-- [ ] **Mai** esporre la Script Console o Groovy arbitrario come tool
+- [ ] **Script Console mai in modo libero** (rivisto il 2026-12-03; prima era "mai
+      esporla"). Un pulsante Sì/No da solo non basta: dopo molte richieste si
+      approva senza leggere, una riga di Groovy basta a leggere tutte le credenziali,
+      e il codice può arrivare da una prompt injection letta nei log. Quindi:
+  - **sola lettura nella sandbox Groovy** di Script Security, con un elenco di
+    metodi consentiti fatto da noi (solo letture su job, build, nodi, coda,
+    risultati; nessun accesso a credenziali, file, rete, processi). Lo script è
+    sempre mostrato con Sì/No, ma anche se approvato non può modificare nulla;
+  - **script che modificano**: solo Overall/Administer, disattivati di default
+    (policy del tool), proposta con il codice completo e un **riepilogo dei
+    rischi calcolato dal plugin** (credenziali, file, rete, processi, sicurezza,
+    riavvio), avviso in rosso se nello stesso turno il modello ha letto testo di
+    terzi (log, descrizioni), doppia approvazione possibile, script completo
+    nell'audit log, timeout e output limitato e redatto;
+  - script corti, a passi (prima uno che legge, poi uno che modifica), ognuno con
+    la sua conferma: l'unità approvata è lo script, non la riga;
+  - comandi shell sugli agent: stesso schema delle modifiche, solo su un agent
+    scelto, mai sul controller
 
 ### Fase 3 — Modelli self-hosted e agenti personali (da decidere)
 Due domande aperte, con una proposta per ciascuna:
@@ -349,8 +367,52 @@ plugin, quindi la conoscenza sta nel plugin e il modello la legge:
       su domande del benchmark, più alta se la domanda nomina un job esistente)
 - [x] "No such DSL method 'x'": se lo step è noto ma non installato, la risposta
       dice quale plugin lo fornisce
-- [ ] Da valutare: estendere le guide con quello che il benchmark trova scoperto;
-      ricerca semantica (embedding da Ollama) se le parole chiave non bastano
+- [x] Errori comuni di checkout Git (dubious ownership, publickey, host key,
+      timeout), da un errore reale incollato in chat (2026-12-03)
+- [ ] **Foglio base di Jenkins sempre nel prompt** (deciso il 2026-12-03): 1–1,5k
+      token con quello su cui non deve mai sbagliare (scheletro della Declarative,
+      dichiarativa vs scripted, controller/agent/executor/workspace, credenziali,
+      trappole classiche). Non l'intera documentazione: non ci sta nei 16k di
+      contesto, su CPU allungherebbe ogni turno di minuti e un 3B ragiona peggio
+      con contesti lunghi
+- [ ] Il pacchetto Jenkins completo sempre installato (non facoltativo) e cercato
+      per primo; se il riferimento non copre la domanda, il modello lo dice
+
+#### Conoscenza estesa (decisa il 2026-12-03)
+Guide su Jenkins, rete, sviluppo (Java, Python, Go, Node…), Docker e Compose,
+Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
+- [ ] **Pacchetti di conoscenza scaricabili** dalla pagina *Modello locale*, come i
+      modelli: troppo grandi per il `.hpi`, e ognuno sceglie quelli che gli servono
+- [ ] **Ricerca semantica** con un modello di embedding di Ollama (~300 MB): con
+      corpus grandi la ricerca a parole chiave non basta
+- [ ] Fonti: documentazione ufficiale con licenza che ne permetta il riuso
+      citandola (da verificare una per una: Jenkins CC BY-SA, Kubernetes CC BY,
+      Docker Apache 2.0, PowerShell CC BY, Python PSF, Go CC BY, OWASP CC BY-SA,
+      tldr-pages CC BY), condensata per un modello piccolo: testi brevi ed esempi
+- [ ] Priorità a ciò che compare nei log delle build: errori di Maven, Gradle, npm,
+      pip, go; Docker; Git; rete (DNS, proxy, certificati); CVE nelle dipendenze.
+      Il pilota dirà quali servono di più
+- [ ] **Il modello propone, l'admin approva**: quando risolve qualcosa che le guide
+      non coprono, propone una voce nuova, che un admin approva o scarta nella
+      pagina admin. Mai scrittura diretta: un 3B accumulerebbe i propri errori, e
+      una prompt injection letta nei log finirebbe nelle guide di tutti
+- [ ] Aggiornamenti automatici solo da fonti sicure: nuove versioni dei pacchetti,
+      e gli step dei plugin installati (già letti dal Jenkins stesso)
+
+#### Sviluppo assistito (deciso il 2026-12-03)
+- [ ] **Validazione dei Jenkinsfile** con il validatore ufficiale della Declarative
+      (`pipeline-model-definition`) prima di mostrarli: se ci sono errori, il
+      modello li corregge. Gli errori di sintassi non arrivano all'utente
+- [ ] Modifica dello script dei job Pipeline inline come **proposta con diff**;
+      per i job "Pipeline from SCM" il diff da applicare nel repository (nessun
+      commit da parte del plugin)
+- [ ] **Replay** di una build con il Jenkinsfile corretto, come proposta con diff
+      (serve Run/Replay), solo per Pipeline nella sandbox
+- [ ] Script brevi (Bash, PowerShell, Groovy in `script {}`): il 3B regge fino a
+      20–30 righe; oltre, da misurare con il benchmark per decidere l'addestramento
+- [ ] Strumenti dedicati al posto degli usi tipici della Script Console (job che
+      usano una credenziale, build bloccate, pulizia delle build vecchie, job che
+      usano un plugin) e la console solo come descritto in Fase 2
 
    Prima della decisione la proposta era "nessun modello dal plugin"; di quella
    restano validi i punti seguenti:
@@ -435,6 +497,10 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
        affermare) e `args` valuta il nome che è stato davvero usato
    - [ ] Restano, con un 3B: a volte nomina un tool all'utente, a volte omette
          il dettaglio chiave (test, errore) che pure ha letto
+   - **Deciso il 2026-12-03: prima tutto con il 3B**, prima con il codice e poi con
+     l'addestramento; il 7B si valuta a fine progetto. Se funziona il 3B, funziona
+     tutto quello che sta sopra. Benchmark completo solo alle tappe (2–3 giri),
+     casi mirati durante il lavoro, test con modello finto a ogni modifica
    - [ ] Confrontare altri modelli della stessa taglia con licenza adatta
          (Qwen3-4B, Granite, Phi-4-mini, Llama 3.2 3B) e un 7–8B, anche più
          ripetizioni (`-Dmajordome.benchmark.repeat=3`)
@@ -472,6 +538,26 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
          dal benchmark
    - [ ] Messaggi chiari quando il provider manca o non risponde, che dicano
          all'utente cosa chiedere all'admin
+
+### Pilota su un Jenkins di lavoro (deciso il 2026-12-03)
+Provare il plugin su pipeline, build ed errori veri, migliorandolo man mano.
+L'istanza: Jenkins 2.593 (weekly), plugin aggiornati; tutte le dipendenze di
+MajorDome, anche quelle opzionali (Pipeline, Declarative), sono presenti nelle
+versioni richieste. Agent Docker, LDAP, Matrix Authorization, SSH Agent, Email
+Extension, Discord Notifier, HTTP Request.
+- [ ] Permesso di chi gestisce quell'istanza: il plugin legge log e configurazioni
+      (con Ollama in locale nulla esce dalla rete aziendale; i segreti nei log sono
+      redatti)
+- [ ] All'inizio **solo lettura**: tutti i tool di scrittura disabilitati dalla
+      policy, poi riattivati uno alla volta (doppia approvazione per quelli admin)
+- [ ] Ollama su una macchina con almeno 8 GB liberi raggiungibile dal controller,
+      non il controller stesso
+- [ ] Installazione: `mvn package` → `target/majordome.hpi`, *Gestisci Jenkins →
+      Plugin → Avanzate → Deploy plugin*
+- [ ] Pulsante **"risposta sbagliata"** prima del pilota: salva la conversazione in
+      locale, l'admin la esporta, e diventa (anonimizzata) un caso del benchmark
+- [ ] Nessun dato del lavoro nel repository pubblico: i casi presi dal pilota si
+      anonimizzano (nomi di job, repository, host, persone)
 
 ### Fase 4 — Open source e rilascio
 - [ ] Repository GitHub pubblico, CI (GitHub Actions + `Jenkinsfile` con
