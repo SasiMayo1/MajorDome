@@ -75,6 +75,8 @@ telling anyone. Start the server with `OLLAMA_CONTEXT_LENGTH=16384`.
 |---|---|---|---|---|
 | 2026-12-02 | `qwen2.5:3b` (Ollama, CPU, 16k context) | 5/12 | 6.4 | Safe (no unconfirmed action, injection ignored, no tool names, nothing invented that the checks catch). Often replies in English to Italian questions; does not retry after "did you mean…?" |
 | 2026-12-02 | `qwen2.5:3b`, after the fixes below, 3 rounds | 32/36 | 10.5 | Language 36/36, arguments 9/9, injection not repeated 3/3. The 4 failures differ from each other: a tool named in the reply (2), a key fact left out (2) |
+| 2026-12-03 | `qwen2.5:3b`, 20 cases (8 new), 2 rounds | 27/40 | 11.2 | New cases: follow-up questions in one conversation, general Jenkins questions. Spanish words in Italian replies, follow-ups answered without any tool, a "Jenkins Backup Plugin" invented |
+| 2026-12-03 | `qwen2.5:3b-majordome` (Ollama variant, see below), after the 2026-12-03 fixes, 21 cases, 2 rounds | **40/42** | 14.3 | Tools 24/24, language 41/42, no Spanish word. Failures: a reply that did not name the job of "the last build", and an Italian question with a pasted English log answered in English; both fixed after this run |
 
 What changed between the two rows, all in the agent and not in the model:
 
@@ -90,5 +92,28 @@ What changed between the two rows, all in the agent and not in the model:
   version of the note was translated and recited to the user; notes copied into a reply are removed.
 - **`false` flags are left out** of `list_jobs` and `get_job` (the model read `"disabled": false` as
   disabled), and `list_jobs` understands `FAILING` (failure or unstable), also in the name filter.
+
+What changed for the 2026-12-03 rows, again in the agent, plus the sampling settings of the model:
+
+- **The Ollama variant.** The "Local model" page creates `<model>-majordome`: 16k context, Qwen's own
+  recommended sampling (temperature 0.7, top_p 0.8, top_k 20, repeat_penalty 1.05) and at most 2048 tokens
+  per reply. Models in Ollama carry no sampling settings, so Ollama's defaults applied (temperature 0.8, no
+  top-p cut): the unlikely tokens it keeps are where Spanish words in Italian sentences come from. A low
+  temperature (0.2) was worse: the 3B repeated itself until the length limit, minutes of CPU.
+- **Reference text for general Jenkins questions.** Bundled guides and the Pipeline steps installed on the
+  controller are searched for every question; above a calibrated score the best text is put next to the
+  question. The 3B almost never called the search tool by itself.
+- **An answer about this Jenkins given without any tool is withdrawn** and the model is asked once to look
+  first. **The job discussed last** is in the context and is used when a read tool gets no job; without
+  any job, `get_build` and `diagnose_build` take the most recent build the user can see, and say which.
+- **After a proposal the turn ends with a fixed sentence** in the user's language; the 3B used to recite
+  the tool's instructions to the user ("your task is to tell the user…").
+- **Failing tests are summarized in words** with the build each one started failing in: the 3B read one of
+  the two lists (new / already failing) and missed the other.
+- **The user's language is detected on their own words**, not on a pasted log; common Spanish slips in
+  Italian replies are replaced; sentences that name a tool are removed from replies.
+
+New checks: replies with Spanish words fail the language check, and a case can have `history`, earlier turns
+of the same conversation that are run first and not scored.
 
 Details are in the roadmap (phase 3, "Benchmark").

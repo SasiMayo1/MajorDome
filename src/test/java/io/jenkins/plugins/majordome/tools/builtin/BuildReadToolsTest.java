@@ -106,6 +106,32 @@ class BuildReadToolsTest {
     }
 
     @Test
+    void withoutAJobTheMostRecentBuildIsUsedAndNamed() throws Exception {
+        FreeStyleProject other = j.createFreeStyleProject("other");
+        j.buildAndAssertSuccess(other); // more recent than app #3
+
+        String out;
+        try (ACLContext ignored = ACL.as2(User.getById("dev", true).impersonate2())) {
+            out = new GetBuildTool().execute(Json.parse("{}"));
+        }
+        assertTrue(out.startsWith("No job was given: this is the most recent build of all the jobs you can see,"
+                + " build #1 of job 'other'."), out);
+
+        try (ACLContext ignored = ACL.as2(User.getById("dev", true).impersonate2())) {
+            ToolException e = assertThrows(ToolException.class,
+                    () -> new DiagnoseBuildTool().execute(Json.parse("{\"number\":2}")));
+            assertTrue(e.getMessage().contains("needs the job"), e.getMessage());
+        }
+    }
+
+    @Test
+    void diagnosisSaysSinceWhichBuildEachTestFails() throws Exception {
+        JsonNode out = run(new DiagnoseBuildTool(), "dev", "{\"job\":\"app\"}");
+        assertEquals("2 failing test(s): core.CalcTest.testB (new in this build #3),"
+                + " core.CalcTest.testA (failing since build #2).", out.path("tests").path("summary").asText());
+    }
+
+    @Test
     void testResultsFilterByStatusNameAndLimit() throws Exception {
         JsonNode skipped = run(new GetTestResultsTool(), "dev", "{\"job\":\"app\",\"status\":\"skipped\"}");
         assertEquals(1, skipped.path("cases").size());

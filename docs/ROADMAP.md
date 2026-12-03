@@ -495,8 +495,14 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
        sul nome dove il modello lo metteva
      - benchmark: nuovo controllo `mustNotMention` (cosa la risposta non deve
        affermare) e `args` valuta il nome che è stato davvero usato
-   - [ ] Restano, con un 3B: a volte nomina un tool all'utente, a volte omette
-         il dettaglio chiave (test, errore) che pure ha letto
+   - [x] Restavano, con un 3B: a volte nomina un tool all'utente, a volte omette
+         il dettaglio chiave (test, errore) che pure ha letto. Risolti il 2026-12-03
+         insieme ai problemi trovati con 8 casi nuovi (domande di seguito nella stessa
+         conversazione, domande generali su Jenkins, un errore incollato da un altro
+         Jenkins): da **27/40 a 40/42** (`qwen2.5:3b-majordome`, 2 giri, mediana
+         14,3 s), tutto nell'agente e nei parametri di campionamento, vedi
+         [BENCHMARK.md](BENCHMARK.md). I due fallimenti residui (job non nominato,
+         lingua decisa dal log incollato) sono stati corretti subito dopo
    - **Deciso il 2026-12-03: prima tutto con il 3B**, prima con il codice e poi con
      l'addestramento; il 7B si valuta a fine progetto. Se funziona il 3B, funziona
      tutto quello che sta sopra. Benchmark completo solo alle tappe (2–3 giri),

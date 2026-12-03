@@ -122,7 +122,7 @@ public final class Conversation {
      */
     @CheckForNull
     String updateLanguage(String text) {
-        String detected = Language.detect(text);
+        String detected = Language.detect(Language.userWords(text)); // not the language of a pasted log
         if (detected != null) {
             language = detected;
         }

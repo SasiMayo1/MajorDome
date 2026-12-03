@@ -103,7 +103,7 @@ public class DiagnoseBuildTool extends ReadTool {
         } else {
             out.put("log", "Not available: an administrator disabled sending build logs to the model.");
         }
-        return Json.write(out);
+        return Lookup.latestNote(jobName, run) + Json.write(out);
     }
 
     /** Last success before this build, how long it has been failing, and the changes in between. */

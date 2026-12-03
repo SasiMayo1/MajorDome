@@ -41,7 +41,8 @@ public class GetBuildTool extends ReadTool {
 
     @Override
     public String execute(JsonNode args) throws Exception {
-        Run<?, ?> run = Lookup.run(Args.optString(args, "job"), Args.optInt(args, "number"));
-        return Json.write(BuildInfo.details(run));
+        String jobName = Args.optString(args, "job");
+        Run<?, ?> run = Lookup.run(jobName, Args.optInt(args, "number"));
+        return Lookup.latestNote(jobName, run) + Json.write(BuildInfo.details(run));
     }
 }

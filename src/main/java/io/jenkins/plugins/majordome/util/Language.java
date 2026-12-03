@@ -18,7 +18,8 @@ public final class Language {
             "Italian", Set.of("il", "lo", "la", "gli", "le", "di", "da", "che", "è", "non", "per", "una", "un", "uno",
                     "della", "del", "dei", "delle", "nel", "nella", "sono", "con", "questa", "questo", "quale",
                     "quali", "ultima", "ultimo", "perché", "anche", "ho", "hai", "mi", "fai", "come", "cosa", "ci",
-                    "sul", "sulla", "al", "alla", "puoi", "fallita", "fallito", "build"),
+                    "sul", "sulla", "al", "alla", "puoi", "fallita", "fallito", "build", "errore", "significa", "spieghi",
+                    "spiega", "dimmi", "aiutami", "perchè", "questi", "queste"),
             "English", Set.of("the", "is", "was", "and", "of", "to", "that", "this", "it", "for", "with", "are",
                     "has", "have", "you", "do", "does", "why", "which", "what", "how", "last", "since", "please",
                     "can", "my", "me", "did", "failing", "failed", "a", "an", "start", "show"),
@@ -42,7 +43,8 @@ public final class Language {
             Map.entry("pero", "però"), Map.entry("estoy", "sto"), Map.entry("tengo", "ho"),
             Map.entry("cómo", "come"), Map.entry("qué", "che"), Map.entry("necesitas", "ti serve"),
             Map.entry("hasta", "fino a"), Map.entry("desde", "da"), Map.entry("usted", "lei"),
-            Map.entry("ejemplo", "esempio"), Map.entry("cuando", "quando"));
+            Map.entry("ejemplo", "esempio"), Map.entry("cuando", "quando"), Map.entry("esta", "questa"),
+            Map.entry("este", "questo"), Map.entry("estos", "questi"), Map.entry("estas", "queste"));
 
     private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("\\p{L}+");
 
@@ -101,6 +103,46 @@ public final class Language {
             m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(italian == null ? word : italian));
         }
         m.appendTail(out);
+        return out.toString();
+    }
+
+    /** Lines of a pasted log, stack trace or command output rather than the user's own words. */
+    private static final java.util.regex.Pattern MACHINE_LINE = java.util.regex.Pattern.compile(
+            "^\\s*(\\[?\\d{1,4}[-:/.]\\d{1,2}|at\\s|Caused by|Suppressed:|\\.\\.\\.|[>$#+]\\s|[A-Z]{3,}[:\\]]|\\{|<)"
+                    + "|\\b(Exception|Error|fatal|stderr|stdout)\\b[:(]|[\\w$]+\\.[\\w$]+\\.[\\w$]+\\(|\\S+\\.java:\\d+"
+                    + "|\\s--[a-z][\\w-]+");
+
+    /**
+     * The words the user wrote, without what they pasted: code blocks and lines that look like a log, a stack
+     * trace or command output. A question followed by an English log is still a question in Italian.
+     */
+    public static String userWords(String text) {
+        String[] lines = text.split("\n");
+        boolean[] pasted = new boolean[lines.length];
+        boolean inFence = false;
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].strip().startsWith("```")) {
+                inFence = !inFence;
+                pasted[i] = true;
+            } else {
+                pasted[i] = inFence || MACHINE_LINE.matcher(lines[i]).find();
+            }
+        }
+        // A line between two log lines belongs to the log ("To add an exception for this directory, call:").
+        int first = -1;
+        int last = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (pasted[i]) {
+                first = first < 0 ? i : first;
+                last = i;
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            if (!pasted[i] && (i < first || i > last || first < 0)) {
+                out.append(lines[i]).append('\n');
+            }
+        }
         return out.toString();
     }
 

@@ -188,6 +188,18 @@ public final class Lookup {
         return latest;
     }
 
+    /**
+     * A line to put before a tool's output when {@code jobName} was not given and {@code run} is the most
+     * recent build of any job; empty otherwise. Small models then say "your last build" without the job.
+     */
+    public static String latestNote(@CheckForNull String jobName, Run<?, ?> run) {
+        if (jobName != null && !jobName.isBlank()) {
+            return "";
+        }
+        return "No job was given: this is the most recent build of all the jobs you can see, build #"
+                + run.getNumber() + " of job '" + run.getParent().getFullName() + "'. Tell the user which job it is.\n";
+    }
+
     /** A build by number, or the last build when {@code number} is null. */
     public static Run<?, ?> run(Job<?, ?> job, @CheckForNull Integer number) throws ToolException {
         Run<?, ?> run = number == null ? job.getLastBuild() : job.getBuildByNumber(number);

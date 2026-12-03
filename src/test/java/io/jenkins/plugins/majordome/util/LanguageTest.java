@@ -28,7 +28,23 @@ class LanguageTest {
         // Code is left as it is.
         assertEquals("Usa `para el` e\n```\ndef para = 1\n```\nper esempio",
                 Language.withoutSpanishSlips("Usa `para el` e\n```\ndef para = 1\n```\npara ejemplo"));
+        assertEquals("Questa è la build #1 del job injected.", Language.withoutSpanishSlips("Esta è la build #1 del job injected."));
         assertEquals("Tutto a posto.", Language.withoutSpanishSlips("Tutto a posto."));
+    }
+
+    @Test
+    void aPastedLogDoesNotDecideTheLanguage() {
+        String pasted = "mi spieghi questo errore?\n"
+                + "15:26:33  Selected Git installation does not exist. Using Default\n"
+                + "15:26:33  ERROR: Error cloning remote repo 'origin'\n"
+                + "hudson.plugins.git.GitException: Command \"git fetch\" returned status code 128:\n"
+                + "stderr: fatal: detected dubious ownership in repository at '/home/jenkins/agent/workspace/x'\n"
+                + "To add an exception for this directory, call:\n"
+                + "\tgit config --global --add safe.directory /home/jenkins/agent/workspace/x\n"
+                + "\tat PluginClassLoader for git-client//org.jenkinsci.plugins.gitclient.CliGitAPIImpl.launchCommandIn(CliGitAPIImpl.java:2852)\n"
+                + "```\nthe build is failing and this is the log of it\n```";
+        assertEquals("Italian", Language.detect(Language.userWords(pasted)));
+        assertEquals("Why is it failing?\n", Language.userWords("Why is it failing?\n    at foo.Bar.baz(Bar.java:3)"));
     }
 
     @Test
