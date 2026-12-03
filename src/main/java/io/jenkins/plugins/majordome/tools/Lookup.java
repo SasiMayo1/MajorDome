@@ -163,6 +163,31 @@ public final class Lookup {
         return prev[b.length()];
     }
 
+    /**
+     * The build named by the {@code job} and {@code number} arguments. Without a job, the most recent
+     * build of all the jobs the current user can see: "check the last build" names no job, and small
+     * models call the tool without one rather than look for it.
+     */
+    public static Run<?, ?> run(@CheckForNull String jobName, @CheckForNull Integer number) throws ToolException {
+        if (jobName != null && !jobName.isBlank()) {
+            return run(job(jobName), number);
+        }
+        if (number != null) {
+            throw new ToolException("A build number needs the job: give 'job' too");
+        }
+        Run<?, ?> latest = null;
+        for (Job<?, ?> j : Jenkins.get().allItems(Job.class)) { // only the jobs the user may read
+            Run<?, ?> last = j.getLastBuild();
+            if (last != null && (latest == null || last.getStartTimeInMillis() > latest.getStartTimeInMillis())) {
+                latest = last;
+            }
+        }
+        if (latest == null) {
+            throw new ToolException("No job you can see has any build");
+        }
+        return latest;
+    }
+
     /** A build by number, or the last build when {@code number} is null. */
     public static Run<?, ?> run(Job<?, ?> job, @CheckForNull Integer number) throws ToolException {
         Run<?, ?> run = number == null ? job.getLastBuild() : job.getBuildByNumber(number);

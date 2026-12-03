@@ -101,9 +101,18 @@ public final class OllamaClient {
     }
 
     /** Creates {@code name} from {@code from} with a context of {@code contextLength} tokens. No new download. */
-    public void createWithContext(String name, String from, int contextLength) throws IOException, InterruptedException {
+    /** Creates (or replaces) model {@code name}: {@code from} with these Ollama parameters. */
+    public void createVariant(String name, String from, java.util.Map<String, Number> parameters)
+            throws IOException, InterruptedException {
         ObjectNode body = Json.object().put("model", name).put("from", from).put("stream", false);
-        body.putObject("parameters").put("num_ctx", contextLength);
+        ObjectNode params = body.putObject("parameters");
+        parameters.forEach((k, v) -> {
+            if (v instanceof Integer i) {
+                params.put(k, i);
+            } else {
+                params.put(k, v.doubleValue());
+            }
+        });
         JsonNode rsp = send("POST", "/api/create", body);
         if (!"success".equals(rsp.path("status").asText())) {
             throw new IOException("Ollama could not create " + name + ": " + Json.write(rsp));

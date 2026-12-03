@@ -90,7 +90,7 @@ public final class Reference {
     }
 
     /** Whether a word of {@code question} is the full name of a job or folder the current user can see. */
-    static boolean namesJob(String question) {
+    public static boolean namesJob(String question) {
         Jenkins jenkins = Jenkins.get();
         for (String w : question.split("[^\\p{L}\\p{N}_.\\-/]+")) {
             String name = w.replaceAll("^[./-]+|[./-]+$", "");

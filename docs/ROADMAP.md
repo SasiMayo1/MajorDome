@@ -322,6 +322,35 @@ Due domande aperte, con una proposta per ciascuna:
      **licenza** (es. `qwen2.5:3b` ha la Qwen Research License, non commerciale);
    - installare Ollama resta a carico dell'admin (una riga, o il `docker run` che la
      pagina mostra): il plugin non può farlo bene su Linux, Windows, macOS e Docker.
+   - [x] Pagina *Modello locale* fatta il 2026-12-03 (`LocalModels`, `OllamaClient`,
+         `LocalModelCatalog`): un download alla volta, annullabile; Scarica / Usa /
+         Elimina solo per Overall/Administer, ognuna scritta nell'audit log
+         (`local_model_download`, `local_model_selected`, `local_model_deleted`).
+         Lista iniziale: `qwen2.5:3b`, `llama3.2:3b` (8 GB di RAM), `qwen2.5:7b`
+         (12 GB). Le note per modello si aggiornano con i risultati del benchmark.
+   - [ ] Da valutare: mostrare la VRAM se c'è una GPU (oggi solo RAM e core)
+
+#### Conoscenza di Jenkins (2026-12-03)
+Obiettivo: qualunque modello della lista deve rispondere bene su tutto il mondo
+Jenkins, non solo sui job dell'istanza. I modelli piccoli ricordano male sintassi e
+plugin, quindi la conoscenza sta nel plugin e il modello la legge:
+- [x] 28 **guide** brevi incluse nel plugin (Pipeline dichiarativa e scripted, agent,
+      credenziali, parametri, trigger, post, when, parallel/matrix, multibranch,
+      shared library, Docker/Kubernetes, notifiche, errori comuni, script security,
+      amministrazione e backup, plugin, sicurezza, JCasC, REST API/CLI, freestyle,
+      prestazioni), con parole chiave in italiano e inglese
+- [x] Gli **step Pipeline installati** su questo Jenkins, letti dai plugin stessi
+      (parametri e help, come in *Pipeline Syntax*): la sintassi giusta per le
+      versioni installate
+- [x] Tool di lettura `search_jenkins_docs` (ricerca a parole chiave pesate con IDF)
+- [x] **Riferimento automatico**: per una domanda generale su Jenkins il testo
+      trovato viene messo accanto alla domanda, perché il 3B non pensa quasi mai a
+      cercare. Le domande sui job dell'istanza restano sotto soglia (soglia tarata
+      su domande del benchmark, più alta se la domanda nomina un job esistente)
+- [x] "No such DSL method 'x'": se lo step è noto ma non installato, la risposta
+      dice quale plugin lo fornisce
+- [ ] Da valutare: estendere le guide con quello che il benchmark trova scoperto;
+      ricerca semantica (embedding da Ollama) se le parole chiave non bastano
 
    Prima della decisione la proposta era "nessun modello dal plugin"; di quella
    restano validi i punti seguenti:

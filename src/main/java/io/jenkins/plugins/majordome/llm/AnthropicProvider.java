@@ -211,6 +211,12 @@ public class AnthropicProvider extends LlmProvider {
         List<MessageParam> out = new ArrayList<>(messages.size());
         for (ChatMessage m : messages) {
             if (m.getRole() == ChatMessage.Role.ASSISTANT) {
+                String own = m.getText();
+                if (m.getNativeMessage() == null && m.getToolCalls().isEmpty() && own != null) {
+                    // Text the agent wrote itself (e.g. the sentence after a proposal).
+                    out.add(MessageParam.ofAssistant(own));
+                    continue;
+                }
                 if (!(m.getNativeMessage() instanceof MessageParam nativeParam)) {
                     // Can happen only if a conversation outlived a provider switch; the caller resets it.
                     throw new LlmException("Conversation contains a message from another provider");

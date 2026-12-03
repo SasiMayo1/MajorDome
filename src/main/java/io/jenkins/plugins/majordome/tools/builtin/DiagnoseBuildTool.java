@@ -65,8 +65,8 @@ public class DiagnoseBuildTool extends ReadTool {
     @Override
     public ObjectNode getInputSchema() {
         return Schema.object()
-                .string("job", "Full name of the job", true)
-                .integer("number", "Build number; omit for the last completed build", false)
+                .string("job", "Full name of the job; omit for the most recent build of any job", false)
+                .integer("number", "Build number (needs the job); omit for the last completed build", false)
                 .build();
     }
 
@@ -77,17 +77,17 @@ public class DiagnoseBuildTool extends ReadTool {
 
     @Override
     public String execute(JsonNode args) throws Exception {
-        Job<?, ?> job = Lookup.job(Args.requireString(args, "job"));
+        String jobName = Args.optString(args, "job");
         Integer number = Args.optInt(args, "number");
-        Run<?, ?> run;
-        if (number != null) {
-            run = Lookup.run(job, number);
-        } else {
-            run = job.getLastCompletedBuild();
+        Run<?, ?> run = Lookup.run(jobName, number); // no job: the most recent build of any job
+        if (number == null && run.isBuilding()) {
+            Job<?, ?> parent = run.getParent();
+            run = parent.getLastCompletedBuild();
             if (run == null) {
-                throw new ToolException("Job '" + job.getFullName() + "' has no completed builds");
+                throw new ToolException("Job '" + parent.getFullName() + "' has no completed builds");
             }
         }
+        Job<?, ?> job = run.getParent();
 
         ObjectNode out = Json.object();
         out.put("job", job.getFullName());
@@ -185,24 +185,36 @@ public class DiagnoseBuildTool extends ReadTool {
             return;
         }
         ObjectNode t = out.putObject("tests");
+        // First, in words: small models read one of the two lists below and miss the other.
+        t.put("summary", "");
         t.put("total", action.getTotalCount());
         t.put("failed", action.getFailCount());
         t.put("skipped", action.getSkipCount());
         ArrayNode newFailures = t.putArray("newFailures");
         ArrayNode oldFailures = t.putArray("alreadyFailing");
         List<? extends TestResult> failed = action.getFailedTests();
+        List<String> summary = new java.util.ArrayList<>();
         for (TestResult r : failed.subList(0, Math.min(failed.size(), MAX_FAILED_TESTS))) {
             ObjectNode f = Json.object();
             f.put("name", r.getFullDisplayName());
             f.put("error", Text.truncate(Redactor.redact(String.valueOf(r.getErrorDetails())), 500));
             int age = r instanceof CaseResult cr ? cr.getAge() : 1;
             if (age > 1) {
+                int since = run.getNumber() - age + 1;
                 f.put("failingForBuilds", age);
+                f.put("failingSinceBuild", since);
                 oldFailures.add(f);
+                summary.add(r.getFullDisplayName() + " (failing since build #" + since + ")");
             } else {
                 newFailures.add(f);
+                summary.add(r.getFullDisplayName() + " (new in this build #" + run.getNumber() + ")");
             }
         }
+        t.put("summary", action.getFailCount() == 0
+                ? "No failing tests."
+                : action.getFailCount() + " failing test(s): " + String.join(", ", summary)
+                        + (failed.size() > summary.size() ? ", and " + (failed.size() - summary.size()) + " more" : "")
+                        + ".");
     }
 
     /** The error lines of the log, plus its tail: usually the reason is in one of the two. */

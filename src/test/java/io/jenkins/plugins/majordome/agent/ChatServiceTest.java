@@ -64,6 +64,27 @@ class ChatServiceTest {
         }
     }
 
+    /** The tool results of the last tool step in the user's model history. */
+    private static List<ToolResult> toolResultsInHistory(String user) {
+        List<ChatMessage> messages = ConversationStore.get().forUser(user).messages();
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            if (!messages.get(i).getToolResults().isEmpty()) {
+                return messages.get(i).getToolResults();
+            }
+        }
+        return List.of();
+    }
+
+    @Test
+    void proposalsAreAnnouncedInTheUsersLanguage() {
+        PendingAction a = new PendingAction("id", "dev", "trigger_build", Json.object(), "Start a build of 'app'",
+                java.time.Instant.now(), java.time.Instant.now().plusSeconds(60));
+        assertEquals("Ho preparato questa modifica per te: «Start a build of 'app'». La trovi qui sotto:"
+                + " puoi confermarla o rifiutarla.", ChatService.proposalsReady(List.of(a), "Italian"));
+        assertEquals("Italian", io.jenkins.plugins.majordome.util.Language.detect(
+                ChatService.proposalsReady(List.of(a, a), "Italian")));
+    }
+
     private static TurnResult chat(String user, ScriptedProvider model, String message) throws Exception {
         return as(user, () -> new ChatService(model, 10, Duration.ofMinutes(10))
                 .chat(ConversationStore.get().forUser(user), message, "/job/app/"));
@@ -95,9 +116,10 @@ class ChatServiceTest {
         assertEquals("trigger_build", turn.proposals().get(0).toolName());
         assertTrue(j.jenkins.getQueue().isEmpty(), "nothing may be queued before confirmation");
         assertTrue(app.getBuilds().isEmpty());
-        ToolResult result = model.lastToolResults().get(0);
+        ToolResult result = toolResultsInHistory("dev").get(0);
         assertFalse(result.error());
         assertTrue(result.content().contains("NOT been executed"), result.content());
+        assertEquals(1, model.requests().size(), "no model call after a proposal: a fixed sentence announces it");
     }
 
     @Test
@@ -218,6 +240,11 @@ class ChatServiceTest {
         }
 
         @Override
+        public void onRetract() {
+            events.add("retract");
+        }
+
+        @Override
         public void onToolStarted(String toolName) {
             events.add("tool:" + toolName);
         }
@@ -245,9 +272,55 @@ class ChatServiceTest {
         TurnResult turn = chat("dev", model, "build app", rec);
 
         assertEquals(List.of("tool:get_job", "tool:trigger_build", "proposal:trigger_build",
-                "text:I proposed a build of app."), rec.events);
-        assertEquals("I proposed a build of app.", turn.reply());
+                "text:I prepared this change for you: «Start a build of 'app'». You can confirm or reject it below."), rec.events);
+        assertEquals("I prepared this change for you: «Start a build of 'app'». You can confirm or reject it below.", turn.reply());
         assertTrue(app.getBuilds().isEmpty(), "streaming changes nothing about confirmation");
+    }
+
+    @Test
+    void answerAboutAJobWithoutLookingIsWithdrawnAndTheModelAskedToLook() throws Exception {
+        ScriptedProvider model = new ScriptedProvider().streaming()
+                .text("Probabilmente è fallita per un errore di compilazione.") // from nothing
+                .toolCall("get_job", "{\"job\":\"app\"}")
+                .text("app non ha ancora build.");
+        Recorder rec = new Recorder();
+
+        TurnResult turn = chat("dev", model, "perché è fallito app?", rec);
+
+        assertEquals(List.of("text:Probabilmente è fallita per un errore di compilazione.", "retract",
+                "tool:get_job", "text:app non ha ancora build."), rec.events);
+        assertEquals("app non ha ancora build.", turn.reply());
+        List<ChatMessage> sent = model.requests().get(1).messages();
+        assertTrue(sent.get(sent.size() - 1).getText().contains("You answered without looking anything up"));
+    }
+
+    @Test
+    void smallTalkAndAnswersAfterToolsAreNotRetried() throws Exception {
+        ScriptedProvider thanks = new ScriptedProvider().text("Prego!");
+        assertEquals("Prego!", chat("dev", thanks, "grazie mille").reply());
+        assertEquals(1, thanks.requests().size());
+
+        ScriptedProvider looked = new ScriptedProvider()
+                .toolCall("get_job", "{\"job\":\"app\"}")
+                .text("app non ha build.");
+        assertEquals("app non ha build.", chat("dev", looked, "com'è andata l'ultima build di app?").reply());
+        assertEquals(2, looked.requests().size());
+    }
+
+    @Test
+    void theJobOfThePreviousTurnIsInTheContextOfTheNext() throws Exception {
+        chat("dev", new ScriptedProvider().toolCall("get_job", "{\"job\":\"app\"}").text("ok"), "come sta app?");
+        ScriptedProvider next = new ScriptedProvider().toolCall("get_build", "{\"job\":\"app\",\"number\":1}")
+                .text("ok");
+        chat("dev", next, "e la build #1?");
+        List<ChatMessage> sent = next.requests().get(0).messages();
+        assertTrue(sent.get(sent.size() - 1).getText().contains("Job discussed earlier in this conversation: app"));
+    }
+
+    @Test
+    void spanishSlipsAreFixedInItalianReplies() throws Exception {
+        TurnResult turn = chat("dev", new ScriptedProvider().text("Para, el job è a posto."), "ciao, come stai? tutto bene con te?");
+        assertEquals("Il job è a posto.", turn.reply());
     }
 
     @Test
@@ -297,7 +370,7 @@ class ChatServiceTest {
         assertEquals(1, turn.proposals().size());
         assertEquals("demo-ok", turn.proposals().get(0).args().path("job").asText());
         assertTrue(turn.proposals().get(0).preview().contains("demo-ok"));
-        ToolResult result = model.lastToolResults().get(0);
+        ToolResult result = toolResultsInHistory("dev").get(0);
         assertFalse(result.error());
         assertTrue(result.content().startsWith("Note: there is no job 'demo-okk'"), result.content());
     }

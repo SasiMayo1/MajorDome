@@ -70,7 +70,9 @@ class LocalModelsTest {
         server.createContext("/api/create", ex -> {
             JsonNode body = Json.parse(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             created.add(body.path("model").asText() + " from " + body.path("from").asText()
-                    + " ctx " + body.path("parameters").path("num_ctx").asInt());
+                    + " ctx " + body.path("parameters").path("num_ctx").asInt()
+                    + " top_p " + body.path("parameters").path("top_p").asDouble()
+                    + " predict " + body.path("parameters").path("num_predict").asInt());
             installed.add(body.path("model").asText());
             send(ex, "{\"status\":\"success\"}");
         });
@@ -132,7 +134,7 @@ class LocalModelsTest {
         assertNull(d.error());
         assertEquals(100, d.getPercent());
         assertTrue(installed.contains("qwen2.5:3b"));
-        assertEquals(List.of("qwen2.5:3b-majordome from qwen2.5:3b ctx 16384"), created,
+        assertEquals(List.of("qwen2.5:3b-majordome from qwen2.5:3b ctx 16384 top_p 0.8 predict 2048"), created,
                 "a variant with a context large enough for the tools");
 
         HtmlPage after = (HtmlPage) post(wc, "use?url=" + url + "&model=qwen2.5:3b");

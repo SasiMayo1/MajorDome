@@ -126,6 +126,7 @@ public class GetTestResultsTool extends ReadTool {
                 o.put("durationSec", c.getDuration());
                 if (c.isFailed()) {
                     o.put("failingForBuilds", c.getAge());
+                    o.put("failingSinceBuild", run.getNumber() - c.getAge() + 1);
                     o.put("error", Text.truncate(Redactor.redact(String.valueOf(c.getErrorDetails())), MAX_ERROR_CHARS));
                     String trace = c.getErrorStackTrace();
                     if (trace != null && traces < MAX_STACK_TRACES) {

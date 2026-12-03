@@ -106,6 +106,11 @@ public class ChatTurns {
                 }
 
                 @Override
+                public void onRetract() {
+                    turn.emit("retract", Json.object());
+                }
+
+                @Override
                 public void onToolStarted(String toolName) {
                     turn.emit("tool", Json.object().put("name", toolName));
                 }

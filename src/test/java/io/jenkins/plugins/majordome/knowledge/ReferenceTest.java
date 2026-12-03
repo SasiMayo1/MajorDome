@@ -38,7 +38,9 @@ class ReferenceTest {
             "Cosa significa l'errore \"No such DSL method 'sshagent' found among steps\"?",
             "What is the right way to back up Jenkins?",
             "Come configuro un agent Docker?",
-            "How do I send an email when the build fails?");
+            "How do I send an email when the build fails?",
+            "mi spieghi questo errore? ERROR: Error cloning remote repo origin\n"
+                    + "stderr: fatal: detected dubious ownership in repository at /home/jenkins/agent/workspace/x");
 
     @org.junit.jupiter.api.BeforeEach
     void jobs(JenkinsRule j) throws Exception {

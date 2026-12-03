@@ -66,7 +66,7 @@ class PageContextTest {
 
     @Test
     void contextReachesTheModel() throws Exception {
-        ScriptedProvider model = new ScriptedProvider().text("ok");
+        ScriptedProvider model = new ScriptedProvider().text("ok").text("ok"); // asked again to look
         asDev(() -> new ChatService(model, 5, Duration.ofMinutes(10))
                 .chat(ConversationStore.get().forUser("dev"), "why did this fail?", "/jenkins/job/team/job/my%20app/2/"));
         var sent = model.requests().get(0).messages();

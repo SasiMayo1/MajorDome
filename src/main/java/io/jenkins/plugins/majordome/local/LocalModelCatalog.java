@@ -40,6 +40,24 @@ public final class LocalModelCatalog {
     /** Context length of the variants MajorDome creates: Ollama's CPU default (4096) is too small. */
     public static final int CONTEXT_LENGTH = 16_384;
 
+    /**
+     * Ollama parameters of the variants, besides the context length. The models in Ollama carry none, so
+     * Ollama's defaults apply (temperature 0.8, no top-p cut). These are Qwen's own recommended settings:
+     * cutting the unlikely tokens (top-p, top-k) is what keeps a 3B model from slipping a Spanish word into
+     * an Italian sentence. A low temperature does not: at 0.2 qwen2.5:3b fell into repeating itself.
+     * {@code num_predict} bounds a reply, so a model stuck in a loop frees the CPU within minutes.
+     */
+    public static java.util.Map<String, Number> variantParameters() {
+        java.util.Map<String, Number> p = new java.util.LinkedHashMap<>();
+        p.put("num_ctx", CONTEXT_LENGTH);
+        p.put("temperature", 0.7);
+        p.put("top_p", 0.8);
+        p.put("top_k", 20);
+        p.put("repeat_penalty", 1.05);
+        p.put("num_predict", 2048);
+        return p;
+    }
+
     private LocalModelCatalog() {}
 
     @CheckForNull

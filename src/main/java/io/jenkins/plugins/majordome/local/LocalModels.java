@@ -112,7 +112,7 @@ public class LocalModels {
                         p.total() > 0 ? p.total() : d.total(), p.total() > 0 ? p.completed() : d.completed(), false, null);
             });
             update("configuring", null, false);
-            ollama.createWithContext(LocalModelCatalog.variantOf(model), model, LocalModelCatalog.CONTEXT_LENGTH);
+            ollama.createVariant(LocalModelCatalog.variantOf(model), model, LocalModelCatalog.variantParameters());
             update("success", null, true);
         } catch (InterruptedException e) {
             update("stopped", "Stopped", true);
@@ -150,7 +150,7 @@ public class LocalModels {
         OllamaClient ollama = new OllamaClient(ollamaUrl);
         String variant = LocalModelCatalog.variantOf(model);
         if (!ollama.installed().contains(variant)) {
-            ollama.createWithContext(variant, model, LocalModelCatalog.CONTEXT_LENGTH);
+            ollama.createVariant(variant, model, LocalModelCatalog.variantParameters());
         }
         OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(ollama.getBaseUrl() + "/v1", variant);
         provider.setTimeoutSeconds(600); // CPU: a long answer can take minutes

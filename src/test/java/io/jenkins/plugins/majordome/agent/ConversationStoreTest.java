@@ -61,7 +61,7 @@ class ConversationStoreTest {
         assertEquals(6, t.size(), t.toString());
         assertEquals(TranscriptEntry.Kind.USER, t.get(0).getKind());
         assertEquals("build app", t.get(0).getText());
-        assertEquals("Proposed.", t.get(1).getText());
+        assertTrue(t.get(1).getText().startsWith("I prepared this change for you"), t.get(1).getText());
         assertEquals(TranscriptEntry.Kind.PROPOSAL, t.get(2).getKind());
         assertEquals("trigger_build", t.get(2).getToolName());
         assertEquals(TranscriptEntry.Status.EXECUTED, t.get(2).getStatus());

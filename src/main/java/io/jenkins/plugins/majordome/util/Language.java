@@ -29,6 +29,82 @@ public final class Language {
                     "welche", "welcher", "letzte", "letzten", "den", "dem", "von", "kannst", "bitte"));
 
     /**
+     * Spanish words that small models (qwen2.5:3b above all) slip into Italian replies, with the Italian
+     * word. Only words that are not Italian too, or almost never are ("para", "pero").
+     */
+    private static final Map<String, String> SPANISH_SLIPS = Map.ofEntries(
+            Map.entry("para", "per"), Map.entry("el", "il"), Map.entry("los", "i"),
+            Map.entry("podrías", "potresti"), Map.entry("podrias", "potresti"), Map.entry("podrresti", "potresti"),
+            Map.entry("podresti", "potresti"), Map.entry("podría", "potrebbe"), Map.entry("podria", "potrebbe"),
+            Map.entry("podemos", "possiamo"), Map.entry("puedes", "puoi"), Map.entry("puede", "può"),
+            Map.entry("también", "anche"), Map.entry("ahora", "ora"), Map.entry("aquí", "qui"),
+            Map.entry("gracias", "grazie"), Map.entry("está", "è"), Map.entry("muy", "molto"),
+            Map.entry("pero", "però"), Map.entry("estoy", "sto"), Map.entry("tengo", "ho"),
+            Map.entry("cómo", "come"), Map.entry("qué", "che"), Map.entry("necesitas", "ti serve"),
+            Map.entry("hasta", "fino a"), Map.entry("desde", "da"), Map.entry("usted", "lei"),
+            Map.entry("ejemplo", "esempio"), Map.entry("cuando", "quando"));
+
+    private static final java.util.regex.Pattern WORD = java.util.regex.Pattern.compile("\\p{L}+");
+
+    /**
+     * {@code text}, an Italian reply, with the Spanish words of {@link #SPANISH_SLIPS} replaced by the Italian
+     * ones. A leading "Para," that only opens the reply is dropped. Code (fenced blocks and inline
+     * {@code `code`}) is left as it is. The real cure is a model that does not mix them up; this keeps the
+     * replies readable meanwhile.
+     */
+    public static String withoutSpanishSlips(String text) {
+        StringBuilder out = new StringBuilder();
+        boolean inFence = false;
+        String[] lines = text.split("\n", -1);
+        for (int l = 0; l < lines.length; l++) {
+            String line = lines[l];
+            if (line.strip().startsWith("```")) {
+                inFence = !inFence;
+            } else if (!inFence) {
+                line = fixLine(line);
+            }
+            out.append(line);
+            if (l < lines.length - 1) {
+                out.append('\n');
+            }
+        }
+        String fixed = out.toString();
+        // "Para, sto cercando…": an opening word with no meaning in Italian.
+        java.util.regex.Matcher opening = java.util.regex.Pattern.compile("^(\\s*)(?:Per|Para),\\s+(\\p{L})").matcher(fixed);
+        if (opening.find() && text.stripLeading().startsWith("Para,")) {
+            fixed = opening.group(1) + opening.group(2).toUpperCase(Locale.ROOT) + fixed.substring(opening.end());
+        }
+        return fixed;
+    }
+
+    private static String fixLine(String line) {
+        StringBuilder out = new StringBuilder();
+        String[] parts = line.split("`", -1); // odd parts are inline code
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                out.append('`');
+            }
+            out.append(i % 2 != 0 && i < parts.length - 1 ? parts[i] : fixWords(parts[i]));
+        }
+        return out.toString();
+    }
+
+    private static String fixWords(String s) {
+        java.util.regex.Matcher m = WORD.matcher(s);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String word = m.group();
+            String italian = SPANISH_SLIPS.get(word.toLowerCase(Locale.ROOT));
+            if (italian != null && Character.isUpperCase(word.charAt(0))) {
+                italian = Character.toUpperCase(italian.charAt(0)) + italian.substring(1);
+            }
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(italian == null ? word : italian));
+        }
+        m.appendTail(out);
+        return out.toString();
+    }
+
+    /**
      * The language of {@code text} (e.g. "Italian"), or null when no language clearly wins. "build"
      * counts for Italian on purpose: Italian users write it as an Italian noun ("questa build").
      */

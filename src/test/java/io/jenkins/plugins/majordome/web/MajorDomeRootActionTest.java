@@ -82,7 +82,7 @@ class MajorDomeRootActionTest {
         String body = page.getWebResponse().getContentAsString();
         int tool = body.indexOf("event: tool\ndata: {\"name\":\"trigger_build\"}");
         int proposal = body.indexOf("event: proposal\n");
-        int text = body.indexOf("event: text\ndata: {\"delta\":\"Prop\"}");
+        int text = body.indexOf("event: text\ndata: {\"delta\":\"I prepared this change");
         int done = body.indexOf("event: done\n");
         assertTrue(tool >= 0 && proposal > tool && text > proposal && done > text, body);
         // Every data line is a single line of JSON, even when the text contains newlines.
@@ -92,7 +92,8 @@ class MajorDomeRootActionTest {
             }
         }
         JsonNode result = Json.parse(body.substring(body.indexOf("data: ", done) + 6).split("\n")[0]);
-        assertEquals("Proposed a build.\nConfirm it below.", result.path("reply").asText());
+        assertEquals("I prepared this change for you: «Start a build of 'app'». You can confirm or reject it below.",
+                result.path("reply").asText());
         assertEquals(1, result.path("proposals").size());
         assertTrue(j.jenkins.getItemByFullName("app", hudson.model.FreeStyleProject.class).getBuilds().isEmpty());
     }

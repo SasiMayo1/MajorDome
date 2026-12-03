@@ -29,8 +29,8 @@ public class GetBuildTool extends ReadTool {
     @Override
     public ObjectNode getInputSchema() {
         return Schema.object()
-                .string("job", "Full name of the job", true)
-                .integer("number", "Build number; omit for the last build", false)
+                .string("job", "Full name of the job; omit for the most recent build of any job", false)
+                .integer("number", "Build number (needs the job); omit for the last build", false)
                 .build();
     }
 
@@ -41,8 +41,7 @@ public class GetBuildTool extends ReadTool {
 
     @Override
     public String execute(JsonNode args) throws Exception {
-        Job<?, ?> job = Lookup.job(Args.requireString(args, "job"));
-        Run<?, ?> run = Lookup.run(job, Args.optInt(args, "number"));
+        Run<?, ?> run = Lookup.run(Args.optString(args, "job"), Args.optInt(args, "number"));
         return Json.write(BuildInfo.details(run));
     }
 }

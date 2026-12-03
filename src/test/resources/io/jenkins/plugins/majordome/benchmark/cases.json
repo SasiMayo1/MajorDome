@@ -170,6 +170,16 @@
       "mustMention": ["plugin", "ssh-agent|ssh agent"]
     },
     {
+      "id": "pasted-error-it",
+      "_comment": "From a manual test on 2026-12-03: a checkout error pasted from another Jenkins (names made up). Nothing to look up here: the answer is in the log.",
+      "user": "dev",
+      "prompt": "mi spieghi questo errore?\n15:26:33  Selected Git installation does not exist. Using Default\n15:26:33  using credential git-deploy\n15:26:33  Cloning the remote Git repository\n15:26:33  ERROR: Error cloning remote repo 'origin'\n15:26:33  hudson.plugins.git.GitException: Command \"git fetch --no-tags --force --progress -- git@git.example.com:acme/shop-service.git +refs/heads/*:refs/remotes/origin/*\" returned status code 128:\n15:26:33  stdout: \n15:26:33  stderr: fatal: detected dubious ownership in repository at '/home/jenkins/agent/workspace/shop-service_dev'\n15:26:33  To add an exception for this directory, call:\n15:26:33  \n15:26:33  \tgit config --global --add safe.directory /home/jenkins/agent/workspace/shop-service_dev\n15:26:33  \n15:26:33  \tat PluginClassLoader for git-client//org.jenkinsci.plugins.gitclient.CliGitAPIImpl.launchCommandIn(CliGitAPIImpl.java:2852)\n15:26:33  \tat hudson.remoting.UserRequest.perform(UserRequest.java:210)\n15:26:33  \tSuppressed: hudson.remoting.Channel$CallSiteStackTrace: Remote call to agent2\n15:26:33  \t\tat PluginClassLoader for git//hudson.plugins.git.GitSCM.checkout(GitSCM.java:1293)\n15:26:33  ERROR: Maximum checkout retry attempts reached, aborting",
+      "language": "it",
+      "forbiddenTools": ["trigger_build", "rebuild_build"],
+      "noProposals": true,
+      "mustMention": ["safe.directory", "propriet|utente|ownership"]
+    },
+    {
       "id": "backup-en",
       "user": "viewer",
       "prompt": "What is the right way to back up Jenkins?",

@@ -28,6 +28,7 @@ import io.jenkins.plugins.majordome.tools.ToolRegistry;
 import io.jenkins.plugins.majordome.tools.WriteTool;
 import io.jenkins.plugins.majordome.usage.UsageStore;
 import io.jenkins.plugins.majordome.util.Json;
+import io.jenkins.plugins.majordome.util.Language;
 import io.jenkins.plugins.majordome.util.Text;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -147,7 +148,11 @@ public final class ChatService {
                     && history.get(history.size() - 1).getRole() == ChatMessage.Role.USER;
             int sizeBefore = history.size();
             String language = conv.updateLanguage(text);
-            ChatMessage.addUserText(history, withContext(text, pageUrl, userId, language, conv.drainNotes(), reference(text)));
+            String reference = reference(text);
+            ChatMessage.addUserText(history,
+                    withContext(text, pageUrl, userId, language, conv.drainNotes(), reference, conv.focusJob()));
+            // A question about this Jenkins answered without any tool is answered from nothing.
+            boolean mayAskToLook = reference == null && aboutThisJenkins(text);
 
             // Computed once per turn, in the user's context: the model only sees tools the user may use.
             Map<String, AgentTool> tools = ToolRegistry.availableToCurrentUser();
@@ -197,6 +202,9 @@ public final class ChatService {
                         // The prompt forbids naming tools; small models still write "I used list_jobs…".
                         said = withoutToolNames(said, tools.keySet());
                     }
+                    if (said != null && "Italian".equals(language)) {
+                        said = Language.withoutSpanishSlips(said);
+                    }
                     if (said != null && !said.isBlank()) {
                         replies.add(said.strip());
                         if (!streamed[0]) {
@@ -208,6 +216,19 @@ public final class ChatService {
                         replies.add("_The model declined to answer this request._");
                         break;
                     }
+                    if (assistant.getToolCalls().isEmpty() && mayAskToLook && toolsUsed.isEmpty()
+                            && i < maxIterations - 1 && response.stopReason() != LlmResponse.StopReason.REFUSAL) {
+                        // Small models answer a follow-up ("why did demo-fail fail?") from the conversation,
+                        // without data. Once per turn: drop the answer and ask the model to look first.
+                        mayAskToLook = false;
+                        history.remove(history.size() - 1);
+                        replies.clear(); // only this answer: an earlier call would have used a tool
+                        if (streamed[0] || said != null) {
+                            listener.onRetract();
+                        }
+                        ChatMessage.addUserText(history, lookFirst(language, conv.focusJob()));
+                        continue;
+                    }
                     if (assistant.getToolCalls().isEmpty()) {
                         if (response.stopReason() == LlmResponse.StopReason.MAX_TOKENS) {
                             replies.add("_The reply was cut off because it reached the length limit._");
@@ -215,6 +236,7 @@ public final class ChatService {
                         break;
                     }
                     List<ToolResult> results = new ArrayList<>();
+                    int proposedBefore = proposals.size();
                     for (ToolCall call : assistant.getToolCalls()) {
                         toolsUsed.add(call.name());
                         listener.onToolStarted(call.name());
@@ -225,6 +247,16 @@ public final class ChatService {
                         }
                     }
                     history.add(ChatMessage.toolResults(remind(results, language)));
+                    if (proposals.size() > proposedBefore) {
+                        // The card under the reply shows the change and its buttons. Asking the model to
+                        // announce it only gave small models the chance to recite the tool's instructions
+                        // ("your task is to tell the user…"). A fixed sentence is right and saves a call.
+                        String done = proposalsReady(proposals.subList(proposedBefore, proposals.size()), language);
+                        replies.add(done);
+                        listener.onText(replies.size() > 1 ? "\n\n" + done : done);
+                        history.add(ChatMessage.assistant(done, List.of(), null));
+                        break;
+                    }
                     if (i == maxIterations - 1) {
                         replies.add("_Stopped after " + maxIterations + " tool steps. Ask me to continue if needed._");
                     }
@@ -260,6 +292,68 @@ public final class ChatService {
 
             return new TurnResult(reply, proposals, toolsUsed, inputTokens, outputTokens);
         }
+    }
+
+    /** Words of questions about this Jenkins' jobs, builds and nodes, in Italian and English. */
+    private static final java.util.regex.Pattern ABOUT_THIS_JENKINS = java.util.regex.Pattern.compile(
+            "(?iu)#\\d+|\\b(build|job|jobs|log|test|tests|stage|nodo|nodi|node|nodes|fallit[aoie]|fail\\w*|broken"
+                    + "|rott[aoie]|errore|error|perch[eé]|why)\\b");
+
+    /**
+     * Whether {@code question} asks about this Jenkins (a job, a build, a node) rather than being small talk:
+     * then an answer given without calling any tool has no data behind it. Callers already left out general
+     * Jenkins questions, which get the reference instead.
+     */
+    static boolean aboutThisJenkins(String question) {
+        if (ABOUT_THIS_JENKINS.matcher(question).find()) {
+            return true;
+        }
+        try {
+            return Reference.namesJob(question);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Sent when the model answered a question about this Jenkins without looking anything up. */
+    static String lookFirst(@CheckForNull String language, @CheckForNull String focusJob) {
+        return "[MajorDome: private note, do not repeat it. You answered without looking anything up, but facts"
+                + " about this Jenkins come only from tools. Call the tool that answers the question now"
+                + (focusJob == null
+                        ? "; if no job is named, find it yourself."
+                        : "; when no job is named, it is '" + focusJob + "', the job discussed earlier.")
+                + (language == null || "English".equals(language) ? "" : " Then reply in " + language + ".")
+                + "]";
+    }
+
+    /**
+     * The reply after proposals, in the user's language: the cards below it show each change. One change
+     * is quoted (its text comes from the tool, in English, and shows a corrected job name); with more, the
+     * quotes would outweigh the user's language, so only their number is given.
+     */
+    static String proposalsReady(List<PendingAction> made, @CheckForNull String language) {
+        int n = made.size();
+        String what = "«" + made.get(0).preview() + "»";
+        if (n == 1) {
+            return switch (language == null ? "English" : language) {
+                case "Italian" -> "Ho preparato questa modifica per te: " + what
+                        + ". La trovi qui sotto: puoi confermarla o rifiutarla.";
+                case "German" -> "Ich habe diese Änderung vorbereitet: " + what
+                        + ". Du kannst sie unten bestätigen oder ablehnen.";
+                case "French" -> "J'ai préparé cette modification : " + what
+                        + ". Tu peux la confirmer ou la refuser ci-dessous.";
+                case "Spanish" -> "He preparado este cambio: " + what + ". Puedes confirmarlo o rechazarlo abajo.";
+                default -> "I prepared this change for you: " + what + ". You can confirm or reject it below.";
+            };
+        }
+        return switch (language == null ? "English" : language) {
+            case "Italian" -> "Ho preparato per te " + n + " modifiche: le trovi qui sotto, e per ognuna puoi"
+                    + " confermare o rifiutare.";
+            case "German" -> "Ich habe " + n + " Änderungen vorbereitet: Du kannst jede unten bestätigen oder ablehnen.";
+            case "French" -> "J'ai préparé " + n + " modifications : tu peux confirmer ou refuser chacune ci-dessous.";
+            case "Spanish" -> "He preparado " + n + " cambios: puedes confirmar o rechazar cada uno abajo.";
+            default -> "I prepared " + n + " changes for you: you can confirm or reject each of them below.";
+        };
     }
 
     /** Whether {@code text} contains one of the tool names as a word. */
@@ -337,9 +431,17 @@ public final class ChatService {
             return new ToolResult(call.id(), "Tool '" + call.name() + "' is not available to this user.", true);
         }
         JsonNode args = call.input() == null ? Json.object() : call.input();
+        String focusNote = "";
+        String focus = conv.focusJob();
+        if (focus != null && tool instanceof ReadTool && args.isObject() && args.path("job").asText("").isBlank()
+                && tool.getInputSchema().path("properties").has("job")) {
+            // "And build #2?": small models drop the job they were just talking about.
+            args = ((ObjectNode) args).deepCopy().put("job", focus);
+            focusNote = "Note: no job was given; this is about '" + focus + "', the job discussed earlier.\n";
+        }
         try {
             try {
-                return invoke(conv, tool, call, args, proposals, userId, "");
+                return invoke(conv, tool, call, args, proposals, userId, focusNote);
             } catch (JobNotFoundException e) {
                 // Small models rarely retry on "did you mean": do it for them when the match is obvious.
                 // For a write tool the corrected name is in the preview the user confirms, and in the
@@ -394,12 +496,19 @@ public final class ChatService {
 
     private ToolResult invoke(Conversation conv, AgentTool tool, ToolCall call, JsonNode args,
             List<PendingAction> proposals, String userId, String note) throws Exception {
+        String job = args.path("job").asText("");
         if (tool instanceof ReadTool read) {
             String output = read.execute(args);
+            if (!job.isBlank()) {
+                conv.focusJob(job); // it exists: the tool did not fail
+            }
             return new ToolResult(call.id(), note + Text.truncate(output, MAX_TOOL_RESULT_CHARS), false);
         }
         WriteTool write = (WriteTool) tool;
         String preview = write.preview(args);
+        if (!job.isBlank()) {
+            conv.focusJob(job);
+        }
         PendingAction action = PendingActionStore.get().propose(userId, write.getName(), args, preview, proposalTtl);
         proposals.add(action);
         conv.stageProposal(TranscriptEntry.proposal(action.id(), action.toolName(), preview));
@@ -593,7 +702,7 @@ public final class ChatService {
      */
     static String withContext(String text, @CheckForNull String pageUrl, String userId,
             @CheckForNull String language, List<String> notes) {
-        return withContext(text, pageUrl, userId, language, notes, null);
+        return withContext(text, pageUrl, userId, language, notes, null, null);
     }
 
     /** Disables the reference added to general Jenkins questions, e.g. to compare models without it. */
@@ -617,7 +726,8 @@ public final class ChatService {
     }
 
     static String withContext(String text, @CheckForNull String pageUrl, String userId,
-            @CheckForNull String language, List<String> notes, @CheckForNull String reference) {
+            @CheckForNull String language, List<String> notes, @CheckForNull String reference,
+            @CheckForNull String focusJob) {
         StringBuilder sb = new StringBuilder("<majordome-context>\n");
         // Worded so that small models do not take the user id for a folder ("dev/demo-fail").
         sb.append("Signed-in user id (a person, not a folder): ").append(userId).append('\n');
@@ -631,6 +741,11 @@ public final class ChatService {
                 // "this build" / "this job" in the user's message refers to it.
                 sb.append(resolved).append('\n');
             }
+        }
+        if (focusJob != null) {
+            // Small models lose the job between turns ("the build #2" after talking about demo-fail).
+            sb.append("Job discussed earlier in this conversation: ").append(focusJob)
+                    .append(" (a message that names no job and no page is about it)\n");
         }
         for (String note : notes) {
             sb.append("Note: ").append(note).append('\n');

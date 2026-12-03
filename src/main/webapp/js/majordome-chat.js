@@ -514,6 +514,15 @@
           thinking.textContent = t("writing");
           keepStatusLast();
           break;
+        case "retract":
+          streamed = "";
+          if (bubble) {
+            bubble.remove();
+            bubble = null;
+          }
+          thinking.textContent = t("thinking");
+          keepStatusLast();
+          break;
         case "tool":
           thinking.textContent = t("working", data.name);
           keepStatusLast();

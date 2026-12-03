@@ -32,6 +32,12 @@ public final class Conversation {
     private final List<String> notes = new ArrayList<>();
     /** The language the user writes in, from the last message where it was clear. */
     private String language;
+    /**
+     * The job the tools worked on last, so that "build #2" in a later message has a job. Only in
+     * memory: after a restart the model history starts again too. Guarded by the turn lock.
+     */
+    @CheckForNull
+    private String focusJob;
 
     Conversation(String userId) {
         this.userId = userId;
@@ -123,9 +129,19 @@ public final class Conversation {
         return language;
     }
 
+    @CheckForNull
+    String focusJob() {
+        return focusJob;
+    }
+
+    void focusJob(@CheckForNull String job) {
+        focusJob = job;
+    }
+
     /** Called with the conversation locked, so no turn is running. */
     void clear() {
         language = null;
+        focusJob = null;
         messages.clear();
         synchronized (transcript) {
             transcript.clear();
