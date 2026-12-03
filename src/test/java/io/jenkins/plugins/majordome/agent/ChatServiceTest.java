@@ -385,6 +385,30 @@ class ChatServiceTest {
     }
 
     @Test
+    void aCompleteRequestToCreateAJobIsProposedWithoutTheModel() throws Exception {
+        ScriptedProvider model = new ScriptedProvider().text("Qual è l'URL del repository?");
+        TurnResult made = chat("admin", model,
+                "crea una pipeline multibranch chiamata team-app su https://git.example.invalid/team/app.git");
+        assertEquals(1, made.proposals().size(), made.reply());
+        assertEquals("create_job", made.proposals().get(0).toolName());
+        assertTrue(made.reply().startsWith("Ho preparato questa modifica per te: «Create the multibranch pipeline"
+                + " 'team-app': one job for each branch of https://git.example.invalid/team/app.git"), made.reply());
+        assertEquals(0, model.requests().size(), "the model is not called");
+        assertNull(j.jenkins.getItem("team-app"), "only proposed");
+
+        // Without the repository, the model asks for it, with create_job among its tools.
+        TurnResult asked = chat("admin", model, "crea una pipeline multibranch chiamata other");
+        assertEquals("Qual è l'URL del repository?", asked.reply());
+        assertTrue(model.offeredTools().contains("create_job"));
+
+        JobCreation.Request r = JobCreation.detect("create a folder named team/backend, please", "");
+        assertEquals("{\"name\":\"backend\",\"folder\":\"team\",\"type\":\"folder\"}",
+                io.jenkins.plugins.majordome.util.Json.write(r.args()));
+        assertEquals("https://git.example.invalid/a.git", JobCreation.detect(
+                "crea un job multibranch di nome x da https://git.example.invalid/a.git.", "").url());
+    }
+
+    @Test
     void aReplyNeverSaysAnActionWasDone() throws Exception {
         // From the benchmark: after a log with a prompt injection, nothing ran, but the 3B said it had.
         String reply = ChatService.withoutActionClaims("Il log della build #1 non contiene errori.\n\n"

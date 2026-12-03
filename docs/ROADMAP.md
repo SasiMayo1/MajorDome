@@ -270,13 +270,37 @@ Piattaforma:
 ### Fase 2 — Amministratori (2–3 settimane)
 - [x] Lettura (dalla Fase 0): info di sistema (`get_system_info`), nodi ed
       executor (`list_nodes`), plugin installati (`list_plugins`)
-- [ ] Lettura: aggiornamenti dei plugin disponibili, security advisories, log
-      di sistema, export della configurazione JCasC (senza segreti), metadati
-      delle credenziali
+- [x] Lettura (2026-12-03):
+  - `list_plugins` riporta anche gli **avvisi di sicurezza** pubblicati che
+    riguardano le versioni installate (core compreso), letti dal JSON
+    dell'update site: le classi del core per gli avvisi sono riservate
+    (`@Restricted`). Gli avvisi nascosti da un admin in Jenkins qui compaiono
+    comunque. Filtri `onlyWithUpdates` e `onlyWithWarnings`;
+  - `get_system_log`: il log di sistema di Jenkins (non quello delle build),
+    dal più recente, per livello (default WARNING) e testo, con le prime righe
+    dello stack trace; segreti oscurati. Overall/SystemRead;
+  - `list_credentials`: id, tipo, descrizione, scope, dominio e utente delle
+    credenziali globali o di una cartella, **mai il contenuto**. Solo admin;
+  - `get_job_config`: il config.xml di un job con i segreti oscurati, compresi
+    quelli cifrati di Jenkins (`{AQAAAB…}`). Job/ExtendedRead
+- [ ] Export della configurazione JCasC (senza segreti): rimandato. Richiede il
+      plugin configuration-as-code come dipendenza opzionale e il suo export
+      include valori sensibili da filtrare con cura
 - [x] Scrittura (dalla Fase 0): nodo offline/online (`set_node_offline`)
-- [ ] Scrittura: quiet down / annullamento, installazione o
-      aggiornamento dei plugin (proposta), modifica della configurazione di un job
-      con **diff XML** mostrato nella card di conferma
+- [x] Scrittura (2026-12-03), sempre come proposta da confermare:
+  - `quiet_down`: prepara Jenkins allo spegnimento (nessuna nuova build, quelle
+    in corso finiscono) o lo annulla. Non riavvia. Solo admin;
+  - `update_plugin`: scarica l'aggiornamento di un plugin installato, con le
+    dipendenze necessarie; l'anteprima avvisa se la nuova versione ha avvisi di
+    sicurezza; la nuova versione si usa al prossimo riavvio, che resta una
+    scelta dell'admin. Solo admin;
+  - `update_job_config`: sostituisce **un pezzo esatto** del config.xml (deve
+    comparire una sola volta) invece di riscrivere tutto il file, che un modello
+    3B sbaglierebbe. La card di conferma mostra il **diff** delle righe toccate
+    (`-`/`+` con due righe di contesto; il testo delle proposte ora va a capo).
+    Un pezzo con un segreto oscurato viene rifiutato; se Jenkins non accetta il
+    nuovo XML non cambia nulla. Job/Configure
+- [ ] Da valutare: installare plugin nuovi (non solo aggiornarli) come proposta
 - [x] **Policy per tool** configurabile dall'admin (2026-12-02), in *Gestisci
       Jenkins → Sistema → MajorDome* o con JCasC (`toolPolicies`). I tool non
       elencati sono abilitati. Le modalità:
@@ -311,7 +335,7 @@ Piattaforma:
     della hash chain** (avviso rosso con la riga da cui la catena si rompe)
   - [ ] Da valutare: notificare gli admin (email) quando una modifica aspetta,
         e salvare le richieste in attesa su disco perché sopravvivano a un riavvio
-- [ ] **Script Console mai in modo libero** (rivisto il 2026-12-03; prima era "mai
+- [x] **Script Console mai in modo libero** (rivisto il 2026-12-03; prima era "mai
       esporla"). Un pulsante Sì/No da solo non basta: dopo molte richieste si
       approva senza leggere, una riga di Groovy basta a leggere tutte le credenziali,
       e il codice può arrivare da una prompt injection letta nei log. Quindi:
@@ -329,6 +353,30 @@ Piattaforma:
     la sua conferma: l'unità approvata è lo script, non la riga;
   - comandi shell sugli agent: stesso schema delle modifiche, solo su un agent
     scelto, mai sul controller
+  - [x] Fatto il 2026-12-03:
+    - `run_readonly_script` (Overall/SystemRead): sandbox di Script Security con
+      la lista generica (Groovy e JDK di base) più la nostra
+      (`ReadOnlyWhitelist`): solo getter senza argomenti di Jenkins, job,
+      build, nodi, coda, viste, cause, più qualche ricerca per nome o numero;
+      esclusi i getter con nomi di cose sensibili o grandi (segreti,
+      credenziali, file, cartelle, log, ambiente, configurazione, canali,
+      azioni, plugin, utenti, permessi…). Nessun costruttore, nessun campo,
+      nessuno static tranne `Jenkins.get()`. Gira come chi conferma, quindi
+      vede solo i job che può leggere. Massimo 3.000 caratteri, 10 s
+      (`@TimedInterrupt`), 4.000 caratteri di output redatto. Testato con 12
+      tentativi di modifica o di lettura di segreti, tutti bloccati
+    - `run_admin_script` (solo admin): **spento finché un admin non lo accende**
+      nelle policy (anche "quattro occhi"); i modi a un clic non lo toccano,
+      ma "sola lettura" spegne anche lui. Massimo 2.000 caratteri. La card
+      mostra il codice completo e il **riepilogo dei rischi calcolato dal
+      plugin** (credenziali, file, rete, processi, sicurezza, riavvio,
+      cancellazioni, configurazione, caricamento di codice; se non trova nulla
+      dice che il controllo può sbagliare). Se nella conversazione il modello
+      ha letto testo di terzi (log, test, commit, descrizioni, log di sistema,
+      output di script) la card inizia con un **avviso**. Gira come nella
+      Script Console; la risposta arriva entro 60 s (lo script continua se
+      serve di più), output redatto; script e output nell'audit log
+    - [ ] Comandi shell sugli agent: non ancora
 
 ### Fase 3 — Modelli self-hosted e agenti personali (da decidere)
 Due domande aperte, con una proposta per ciascuna:
@@ -482,19 +530,43 @@ Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
       e gli step dei plugin installati (già letti dal Jenkins stesso)
 
 #### Sviluppo assistito (deciso il 2026-12-03)
-- [ ] **Validazione dei Jenkinsfile** con il validatore ufficiale della Declarative
-      (`pipeline-model-definition`) prima di mostrarli: se ci sono errori, il
-      modello li corregge. Gli errori di sintassi non arrivano all'utente
-- [ ] Modifica dello script dei job Pipeline inline come **proposta con diff**;
-      per i job "Pipeline from SCM" il diff da applicare nel repository (nessun
-      commit da parte del plugin)
-- [ ] **Replay** di una build con il Jenkinsfile corretto, come proposta con diff
-      (serve Run/Replay), solo per Pipeline nella sandbox
+- [x] **Validazione dei Jenkinsfile** (2026-12-03), tool `validate_jenkinsfile`:
+      una Declarative con il validatore ufficiale (`pipeline-model-definition`,
+      lo stesso del linter: sezioni, agent, opzioni dei plugin installati); uno
+      scripted solo per la sintassi Groovy, con il parser e basta (nessuna classe
+      compilata, nessuna trasformazione AST eseguita: c'è un test). Nota: il
+      validatore non segnala gli step sconosciuti, che fallirebbero solo
+      eseguendo. Ogni modifica di script proposta (sotto) viene validata prima:
+      se non è valida la proposta non nasce e il modello riceve gli errori
+  - [ ] Da misurare con il benchmark: far validare al modello il codice che
+        scrive prima di mostrarlo costa una chiamata in più (~10 s su CPU)
+- [x] Modifica dello script dei job Pipeline inline come **proposta con diff**
+      (2026-12-03), tool `update_pipeline_script`: sostituisce un pezzo esatto
+      dello script; `get_job_config` mostra lo script com'è scritto (non
+      con l'escape XML). Uno script fuori dalla sandbox resta fuori e Jenkins
+      chiede l'approvazione di un admin, come dalla pagina Configure. Per i job
+      "Pipeline from SCM" il tool risponde che il Jenkinsfile si cambia nel
+      repository e il modello mostra la modifica (nessun commit dal plugin)
+- [x] **Replay** di una build con lo script cambiato (2026-12-03), tool
+      `replay_build`, proposta con diff: il job e il repository non cambiano.
+      Serve Run/Replay; Jenkins stesso rifiuta il replay di uno script fuori
+      dalla sandbox a chi non è admin
 - [ ] Script brevi (Bash, PowerShell, Groovy in `script {}`): il 3B regge fino a
       20–30 righe; oltre, da misurare con il benchmark per decidere l'addestramento
-- [ ] **Creazione di job** (Pipeline, Multibranch con URL del repository e
-      credenziale, cartelle) come proposta con anteprima della configurazione;
-      serve Item/Create. Oggi nessun tool lo fa e il modello lo dice
+- [x] **Creazione di job** come proposta (2026-12-03), tool `create_job`:
+      Pipeline (con lo script, o il Jenkinsfile di un branch di un repository
+      Git), Multibranch su un repository Git, freestyle, cartella; anche dentro
+      una cartella. Serve Item/Create. Controlla nome, URL (niente che rompa
+      l'XML), plugin necessari installati. Lo script nuovo gira nella sandbox.
+      Le credenziali no: per un repository privato si aggiungono in Configure
+  - Il 3B non sceglie il tool giusto da solo, quindi MajorDome legge la
+    richiesta: con tipo, nome (anche `cartella/job`) e, per la multibranch,
+    URL, prepara la proposta **senza chiamare il modello**; se manca qualcosa
+    il modello lo chiede, con `create_job` tra i suoi tool. Chi non ha il
+    permesso riceve i passi per farlo in Jenkins, sempre senza modello. Un
+    messaggio breve ("crea una pipeline multibranch chiamata app su https://…")
+    non ha abbastanza parole per riconoscere la lingua: il verbo italiano basta
+  - [ ] Da valutare: scegliere la credenziale tra quelle esistenti
 - [ ] Strumenti dedicati al posto degli usi tipici della Script Console (job che
       usano una credenziale, build bloccate, pulizia delle build vecchie, job che
       usano un plugin) e la console solo come descritto in Fase 2

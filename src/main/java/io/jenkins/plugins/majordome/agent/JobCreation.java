@@ -1,14 +1,18 @@
 package io.jenkins.plugins.majordome.agent;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
+import io.jenkins.plugins.majordome.util.Json;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Requests to create a job, answered by MajorDome itself: no tool creates jobs yet. Given such a request a 3B
- * model proposed another change in its place (taking the built-in node offline), then invented the steps (a
- * "Test URL field"), and answered "create it yourself" with the same text. The steps below are Jenkins' own.
+ * Requests to create a job, read by MajorDome itself. Given such a request a 3B model proposed another change
+ * in its place (taking the built-in node offline), then invented the steps (a "Test URL field"), and answered
+ * "create it yourself" with the same text. So the type, name and repository are read here: with all of them
+ * the job is proposed without calling the model; a user who may not create jobs gets the steps below, which
+ * are Jenkins' own.
  */
 final class JobCreation {
 
@@ -39,11 +43,49 @@ final class JobCreation {
 
     private static final Pattern URL = Pattern.compile("(https?://|git@|ssh://)\\S+");
 
+    /** A request to create a job: type (multibranch, pipeline, freestyle, folder or any), name and URL if given. */
+    record Request(String type, @CheckForNull String name, @CheckForNull String url) {
+
+        /** Whether the job can be proposed as it is: a name, a type, and the repository of a multibranch. */
+        boolean complete() {
+            return name != null && !"any".equals(type) && (url != null || !"multibranch".equals(type));
+        }
+
+        /** The arguments of create_job; a name "team/app" is the job "app" in the folder "team". */
+        ObjectNode args() {
+            ObjectNode args = Json.object();
+            String n = name == null ? "" : name.replaceAll("^/+|/+$", "");
+            int slash = n.lastIndexOf('/');
+            args.put("name", n.substring(slash + 1));
+            if (slash > 0) {
+                args.put("folder", n.substring(0, slash));
+            }
+            args.put("type", type);
+            if (url != null) {
+                args.put("repository", url);
+            }
+            return args;
+        }
+    }
+
     /** The reply to a request to create a job, or null when {@code userWords} is not one. */
     @CheckForNull
     static String reply(String userWords, String lastReply, @CheckForNull String language) {
+        Request r = detect(userWords, lastReply);
+        return r == null ? null : text(r, language);
+    }
+
+    /** The steps to create the job in Jenkins, for a user MajorDome cannot create it for. */
+    static String text(Request r, @CheckForNull String language) {
+        return "Italian".equals(language) ? italian(r.type(), r.name(), r.url()) : english(r.type(), r.name(), r.url());
+    }
+
+    /** The request to create a job in {@code userWords}, or null when it is not one. */
+    @CheckForNull
+    static Request detect(String userWords, String lastReply) {
         String words = userWords.strip();
-        if (!CREATE.matcher(words).find() && !PRONOUN.matcher(words).find() || CODE.matcher(words).find()) {
+        if (!CREATE.matcher(words).find() && !PRONOUN.matcher(words).find()
+                || CODE.matcher(URL.matcher(words).replaceAll(" ")).find()) { // "./example/app.git" is no code
             return null;
         }
         String about;
@@ -63,8 +105,24 @@ final class JobCreation {
         Matcher n = NAME.matcher(words);
         String name = n.find() ? n.group(1) : null;
         Matcher u = URL.matcher(words);
-        String url = u.find() ? u.group() : null;
-        return "Italian".equals(language) ? italian(type, name, url) : english(type, name, url);
+        String url = u.find() ? TRAILING.matcher(u.group()).replaceAll("") : null;
+        return new Request(type, name, url);
+    }
+
+    /** Punctuation after a URL in a sentence ("…/app.git."), not part of it. */
+    private static final Pattern TRAILING = Pattern.compile("[.,;:!?)\\]»\"'`]+$");
+
+    private static final Pattern ITALIAN = Pattern.compile(
+            "(?<![\\p{L}])(crea|crei|creare|creami|crealo|creala|creali|creamelo|creamela|creo|nuov[oa]|cartella"
+                    + "|progetto|fallo|falla|chiamat[oa]|nome)(?![\\p{L}])",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * The language of a request to create a job, when the message alone is too short to tell ("crea una
+     * pipeline multibranch chiamata app su https://…" has no common Italian word): its verb says it.
+     */
+    static String language(String userWords, @CheckForNull String detected) {
+        return detected != null ? detected : ITALIAN.matcher(userWords).find() ? "Italian" : null;
     }
 
     /** Opening words of the replies, to recognize them in the next turn. */
@@ -72,8 +130,9 @@ final class JobCreation {
     static final String MARK_EN = "I cannot create jobs";
 
     private static String italian(String type, @CheckForNull String name, @CheckForNull String url) {
-        StringBuilder sb = new StringBuilder(MARK_IT).append(": per ora MajorDome non ha uno strumento per farlo, e"
-                + " non uso altre azioni al suo posto. Puoi crearlo tu in un minuto:\n\n");
+        StringBuilder sb = new StringBuilder(MARK_IT).append(": serve il permesso Job/Create (o un amministratore"
+                + " ha disattivato questa azione), e non uso altre azioni al suo posto. Puoi crearlo tu, o chi ha il"
+                + " permesso, in un minuto:\n\n");
         String n = name == null ? "un nome" : "il nome `" + name + "`";
         String repo = url == null ? "l'URL del repository Git" : "l'URL `" + url + "`";
         switch (type) {
@@ -109,13 +168,13 @@ final class JobCreation {
                             + " project** (passi configurati dall'interfaccia) o **Folder**. Premi OK.\n")
                     .append("3. Configura il job e premi **Save**.\n\nDimmi il tipo e ti do i passi precisi.\n");
         }
-        return sb.append("\nCreare job da qui è in programma: sarà una proposta che confermi tu, come le altre"
-                + " modifiche.").toString();
+        return sb.toString();
     }
 
     private static String english(String type, @CheckForNull String name, @CheckForNull String url) {
-        StringBuilder sb = new StringBuilder(MARK_EN).append(": MajorDome has no tool for that yet, and I do not"
-                + " use other actions in its place. You can create it in a minute:\n\n");
+        StringBuilder sb = new StringBuilder(MARK_EN).append(": that needs the Job/Create permission (or an"
+                + " administrator switched this action off), and I do not use other actions in its place. You, or"
+                + " someone with the permission, can create it in a minute:\n\n");
         String n = name == null ? "a name" : "the name `" + name + "`";
         String repo = url == null ? "the URL of the Git repository" : "the URL `" + url + "`";
         switch (type) {
@@ -151,8 +210,7 @@ final class JobCreation {
                     .append("3. Configure the job and click **Save**.\n\nTell me the type and I will give you the"
                             + " exact steps.\n");
         }
-        return sb.append("\nCreating jobs from here is planned: it will be a proposal that you confirm, like the"
-                + " other changes.").toString();
+        return sb.toString();
     }
 
     private static final String JENKINSFILE = "```groovy\npipeline {\n    agent any\n    stages {\n"

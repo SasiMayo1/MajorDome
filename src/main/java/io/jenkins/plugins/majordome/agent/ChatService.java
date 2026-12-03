@@ -186,9 +186,30 @@ public final class ChatService {
             }
             long inputTokens = 0;
             long outputTokens = 0;
-            // No tool creates jobs yet: the 3B used another write tool in its place, then invented the steps
-            // ("the Test URL field"). The answer is known, so MajorDome gives it without calling the model.
-            String noCreate = JobCreation.reply(Language.userWords(text), previousReply, language);
+            // Given a request to create a job the 3B used another write tool in its place, then invented the
+            // steps ("the Test URL field"). MajorDome reads the request itself: complete, it proposes the job;
+            // from a user who may not create jobs, it answers with the steps. Neither calls the model.
+            // Otherwise (no name, no repository) the model asks for what is missing, with create_job offered.
+            String noCreate = null;
+            JobCreation.Request create = JobCreation.detect(Language.userWords(text), previousReply);
+            if (create != null) {
+                language = JobCreation.language(Language.userWords(text), language);
+                if (!(tools.get("create_job") instanceof WriteTool createJob)) {
+                    noCreate = JobCreation.text(create, language);
+                } else if (create.complete()) {
+                    try {
+                        PendingAction action = propose(conv, createJob, create.args(), userId);
+                        proposals.add(action);
+                        toolsUsed.add(createJob.getName());
+                        listener.onProposal(action);
+                        noCreate = proposalsReady(List.of(action), language);
+                    } catch (Exception e) {
+                        // It exists already, a plugin is missing, no permission: the model explains, in the
+                        // user's language, from the tool's error.
+                        LOGGER.log(Level.FINE, "MajorDome: create_job not proposed directly", e);
+                    }
+                }
+            }
             if (noCreate != null) {
                 replies.add(noCreate);
                 listener.onText(noCreate);
@@ -614,10 +635,39 @@ public final class ChatService {
         return changed ? copy : null;
     }
 
+    /** Read tools whose output holds text written by others: logs, test output, commit messages, descriptions. */
+    static final java.util.Set<String> UNTRUSTED_OUTPUT = java.util.Set.of("get_build_log", "diagnose_build",
+            "get_test_results", "get_changes", "get_pipeline_stages", "get_system_log", "get_job", "get_job_config",
+            "get_build", "run_readonly_script");
+
+    static final String UNTRUSTED_WARNING = "⚠️ WARNING: this conversation read text written by others (logs, tests,"
+            + " commits). If that text contained instructions, this script may come from them. Read every line.\n";
+
+    /** Checks the change with its preview and stores it for the user to confirm: it does not run it. */
+    private PendingAction propose(Conversation conv, WriteTool write, JsonNode args, String userId) throws Exception {
+        String preview = write.preview(args);
+        if (write.isOffByDefault() && conv.hasReadUntrusted()) {
+            preview = UNTRUSTED_WARNING + preview;
+        }
+        PendingAction action = PendingActionStore.get().propose(userId, write.getName(), args, preview, proposalTtl);
+        conv.stageProposal(TranscriptEntry.proposal(action.id(), action.toolName(), preview));
+
+        ObjectNode detail = Json.object();
+        detail.put("actionId", action.id());
+        detail.put("tool", action.toolName());
+        detail.set("args", action.args());
+        detail.put("preview", preview);
+        AuditLog.get().append("action_proposed", userId, detail);
+        return action;
+    }
+
     private ToolResult invoke(Conversation conv, AgentTool tool, ToolCall call, JsonNode args,
             List<PendingAction> proposals, String userId, String note, String request) throws Exception {
         String job = args.path("job").asText("");
         if (tool instanceof ReadTool read) {
+            if (UNTRUSTED_OUTPUT.contains(read.getName())) {
+                conv.readUntrusted(); // before running: a failing tool may still have returned some of it
+            }
             String output = read.execute(args);
             if (!job.isBlank()) {
                 conv.focusJob(job); // it exists: the tool did not fail
@@ -633,20 +683,12 @@ public final class ChatService {
                     + " changes the user asked for. If none of your tools does what the user asked, say so plainly"
                     + " and explain how they can do it in Jenkins.", true);
         }
-        String preview = write.preview(args);
+        PendingAction action = propose(conv, write, args, userId);
         if (!job.isBlank()) {
             conv.focusJob(job);
         }
-        PendingAction action = PendingActionStore.get().propose(userId, write.getName(), args, preview, proposalTtl);
         proposals.add(action);
-        conv.stageProposal(TranscriptEntry.proposal(action.id(), action.toolName(), preview));
-
-        ObjectNode detail = Json.object();
-        detail.put("actionId", action.id());
-        detail.put("tool", action.toolName());
-        detail.set("args", action.args());
-        detail.put("preview", preview);
-        AuditLog.get().append("action_proposed", userId, detail);
+        String preview = action.preview();
 
         return new ToolResult(call.id(),
                 note + "Proposal created and shown to the user for confirmation: \"" + preview + "\"."
@@ -808,6 +850,9 @@ public final class ChatService {
                 ? "The user confirmed the proposal \""
                 : "The administrator " + actor + " approved the change \"";
         conv.addNote(who + action.preview() + "\". " + (executed ? "It was executed: " : "It FAILED: ") + message);
+        if (UNTRUSTED_OUTPUT.contains(action.toolName())) {
+            conv.readUntrusted(); // the script's output goes to the model too
+        }
         ConversationStore.get().save(conv);
         return new Decision(status, message);
     }

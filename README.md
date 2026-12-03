@@ -65,8 +65,19 @@ not quantize the KV cache (25% slower on a CPU).
 | `rebuild_build` | write (confirmed) | users with Job/Build: a new build with the parameters of an earlier one (secret and file parameters fall back to defaults) |
 | `restart_pipeline_stage` | write (confirmed) | users with Job/Build, when Declarative Pipeline is installed: restart a completed build from a top-level stage |
 | `search_jenkins_docs` | read | users with Overall/Read: Jenkins reference for general questions (Jenkinsfile syntax, agents, credentials, plugins, errors, administration, API), from guides bundled with the plugin and the Pipeline steps installed on this controller with their parameters |
-| `get_system_info`, `list_plugins` | read | administrators (Overall/SystemRead) |
+| `get_system_info`, `list_plugins` | read | administrators (Overall/SystemRead); `list_plugins` includes the published security warnings that apply to the installed versions |
+| `get_system_log` | read | administrators (Overall/SystemRead): recent Jenkins system log records by level and text, secrets redacted |
+| `list_credentials` | read | administrators: id, kind, description, scope and domain of global or folder credentials, never their secrets |
+| `get_job_config` | read | users with Job/ExtendedRead: a job's config.xml with secrets (also encrypted ones) redacted |
 | `set_node_offline` | write (confirmed) | users with Agent/Disconnect |
+| `quiet_down`, `update_plugin` | write (confirmed) | administrators: prepare for shutdown or cancel it; download a plugin update (used after the next restart) |
+| `update_job_config` | write (confirmed) | users with Job/Configure: replaces one exact piece of config.xml; the confirmation card shows the diff |
+| `validate_jenkinsfile` | read | users with Overall/Read, when Declarative Pipeline is installed: checks a Jenkinsfile without running it (Declarative validator, or Groovy syntax for scripted) |
+| `create_job` | write (confirmed) | users with Job/Create: Pipeline (script or Jenkinsfile from Git), multibranch on a Git repository, freestyle, folder. A complete request is proposed without calling the model |
+| `update_pipeline_script` | write (confirmed) | users with Job/Configure: replaces one exact piece of an inline Pipeline script, checked by the validator; the card shows the diff |
+| `replay_build` | write (confirmed) | users with Run/Replay: replays a Pipeline build with one piece of its script changed; the job does not change |
+| `run_readonly_script` | write (confirmed) | administrators (Overall/SystemRead), with Script Security: a short Groovy script in the sandbox with a read-only allowlist (getters of jobs, builds, nodes, queue; no secrets, files, logs, configuration or changes), 10 s, output redacted |
+| `run_admin_script` | write (confirmed) | administrators, **off until enabled in the tool policies**: a Groovy script as in the Script Console; the card shows the code, the risks the plugin finds in it, and a warning when the conversation read text written by others |
 
 Other plugins can add tools by extending `ReadTool` or `WriteTool` with `@Extension`.
 

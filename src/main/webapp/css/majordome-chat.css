@@ -161,6 +161,8 @@
 }
 
 .majordome-proposal-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 

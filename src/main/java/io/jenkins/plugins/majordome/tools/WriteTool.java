@@ -30,6 +30,16 @@ public abstract non-sealed class WriteTool extends AgentTool {
         return java.util.List.of();
     }
 
+    /**
+     * Tools that can do anything, such as running a Groovy script as an administrator: not offered until an
+     * administrator switches them on in the tool policies, and the one-click modes (read only, four eyes,
+     * enabled) leave them as they are, except that read only hides them too. Their proposals carry a warning
+     * when the conversation read text written by others.
+     */
+    public boolean isOffByDefault() {
+        return false;
+    }
+
     /** Whether {@code request} asks for this change, by {@link #requestWords()}. */
     public final boolean isAskedIn(String request) {
         java.util.List<String> words = requestWords();

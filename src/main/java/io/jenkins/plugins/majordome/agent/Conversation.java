@@ -38,6 +38,12 @@ public final class Conversation {
      */
     @CheckForNull
     private String focusJob;
+    /**
+     * Whether the model read text written by others (build logs, test output, commit messages, the system
+     * log) in this conversation: a prompt injection there may have written the script it proposes next.
+     * Stays set until the conversation is cleared, since the text stays in the history.
+     */
+    private volatile boolean readUntrusted;
 
     Conversation(String userId) {
         this.userId = userId;
@@ -138,10 +144,19 @@ public final class Conversation {
         focusJob = job;
     }
 
+    boolean hasReadUntrusted() {
+        return readUntrusted;
+    }
+
+    void readUntrusted() {
+        readUntrusted = true;
+    }
+
     /** Called with the conversation locked, so no turn is running. */
     void clear() {
         language = null;
         focusJob = null;
+        readUntrusted = false;
         messages.clear();
         synchronized (transcript) {
             transcript.clear();

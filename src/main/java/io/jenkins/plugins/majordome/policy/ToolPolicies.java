@@ -10,9 +10,23 @@ public final class ToolPolicies {
 
     private ToolPolicies() {}
 
-    /** The mode set for {@code toolName}; the last policy wins if a tool is listed twice. */
+    /**
+     * The mode set for {@code toolName}; the last policy wins if a tool is listed twice. A tool with no
+     * policy is enabled, unless it is {@linkplain WriteTool#isOffByDefault() off by default}; in read-only mode
+     * those are off whatever their policy.
+     */
     public static ToolPolicy.Mode modeOf(String toolName) {
-        ToolPolicy.Mode mode = ToolPolicy.Mode.ENABLED;
+        ToolPolicy.Mode mode = explicitMode(toolName);
+        AgentTool tool = mode == ToolPolicy.Mode.DISABLED ? null : find(toolName);
+        if (tool instanceof WriteTool w && w.isOffByDefault()) {
+            return mode == null || isReadOnly() ? ToolPolicy.Mode.DISABLED : mode;
+        }
+        return mode == null ? ToolPolicy.Mode.ENABLED : mode;
+    }
+
+    @CheckForNull
+    private static ToolPolicy.Mode explicitMode(String toolName) {
+        ToolPolicy.Mode mode = null;
         for (ToolPolicy p : MajorDomeConfiguration.get().getToolPolicies()) {
             if (p.getTool().equals(toolName)) {
                 mode = p.getMode();
@@ -30,14 +44,16 @@ public final class ToolPolicies {
         return tool instanceof WriteTool && modeOf(tool.getName()) == ToolPolicy.Mode.FOUR_EYES;
     }
 
-    /** The tools that change something. */
+    /** The tools that change something, without those {@linkplain WriteTool#isOffByDefault() off by default}. */
     public static java.util.List<String> writeTools() {
-        return AgentTool.all().stream().filter(t -> t instanceof WriteTool).map(AgentTool::getName).sorted().toList();
+        return AgentTool.all().stream().filter(t -> t instanceof WriteTool w && !w.isOffByDefault())
+                .map(AgentTool::getName).sorted().toList();
     }
 
     /** Whether no tool that changes something is offered: the assistant only reads and explains. */
     public static boolean isReadOnly() {
-        return writeTools().stream().allMatch(ToolPolicies::isDisabled);
+        java.util.List<String> writes = writeTools();
+        return !writes.isEmpty() && writes.stream().allMatch(t -> explicitMode(t) == ToolPolicy.Mode.DISABLED);
     }
 
     /**
