@@ -26,6 +26,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import jenkins.model.Jenkins;
 import jenkins.util.SystemProperties;
 import jenkins.util.Timer;
 import org.springframework.security.core.Authentication;
@@ -88,7 +89,8 @@ public class ChatTurns {
                 turn.emit("status", Json.object().put("state", "queued"));
             }
             try {
-                turn.setFuture(executor.submit(() -> run(turn, auth, service, conv, message, page)));
+                java.util.Locale locale = UiLanguage.locale(); // the request is gone when an error comes
+                turn.setFuture(executor.submit(() -> run(turn, auth, service, conv, message, page, locale)));
             } catch (RejectedExecutionException e) {
                 throw new BusyException(UiLanguage.text(Messages._MajorDome_Overloaded()));
             }
@@ -97,7 +99,8 @@ public class ChatTurns {
         return turn;
     }
 
-    private static void run(ChatTurn turn, Authentication auth, ChatService service, Conversation conv, String message, String page) {
+    private static void run(ChatTurn turn, Authentication auth, ChatService service, Conversation conv, String message, String page,
+            java.util.Locale locale) {
         try (ACLContext ignored = ACL.as2(auth)) {
             TurnResult result = service.chat(conv, message, page, new TurnListener() {
                 @Override
@@ -123,7 +126,8 @@ public class ChatTurns {
             turn.emit("done", turnJson(result));
         } catch (LlmException e) {
             LOGGER.log(Level.FINE, "MajorDome model call failed", e);
-            turn.emit("error", Json.object().put("error", e.getMessage()));
+            turn.emit("error", Json.object().put("error", ProviderErrors.explain(e, locale,
+                    Jenkins.get().getACL().hasPermission2(auth, Jenkins.ADMINISTER))));
         } catch (InterruptedException e) {
             turn.emit("error", Json.object().put("error", "Stopped."));
         } catch (RuntimeException e) {

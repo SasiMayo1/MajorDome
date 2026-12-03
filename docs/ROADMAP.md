@@ -627,8 +627,11 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
    - [ ] `docker-compose` di riferimento: Jenkins + Ollama già collegati
    - [ ] Lista di modelli consigliati per hardware (con GPU / solo CPU), presa
          dal benchmark
-   - [ ] Messaggi chiari quando il provider manca o non risponde, che dicano
-         all'utente cosa chiedere all'admin
+   - [x] Messaggi chiari quando il provider manca o non risponde (2026-12-03):
+         modello irraggiungibile, agent di Ollama offline, modello non
+         installato, tempo scaduto, chiave rifiutata, troppe richieste; in
+         italiano o inglese. Gli utenti leggono "avvisa un amministratore", gli
+         admin dove sistemarlo e il dettaglio tecnico
 
 ### Pilota su un Jenkins di lavoro (deciso il 2026-12-03)
 Provare il plugin su pipeline, build ed errori veri, migliorandolo man mano.
@@ -639,14 +642,21 @@ Extension, Discord Notifier, HTTP Request.
 - [ ] Permesso di chi gestisce quell'istanza: il plugin legge log e configurazioni
       (con Ollama in locale nulla esce dalla rete aziendale; i segreti nei log sono
       redatti)
-- [ ] All'inizio **solo lettura**: tutti i tool di scrittura disabilitati dalla
-      policy, poi riattivati uno alla volta (doppia approvazione per quelli admin)
+- [x] All'inizio **solo lettura** (2026-12-03): nella pagina admin, sezione
+      *Modifiche*, un clic per tutti i tool di scrittura insieme: **solo lettura**
+      (il modello non li vede nemmeno), **doppia approvazione**, **conferma
+      dell'utente**. Le policy dei tool di lettura restano com'erano; ogni cambio
+      nell'audit log (`changes_mode`)
 - [ ] Ollama su una macchina con almeno 8 GB liberi raggiungibile dal controller,
       non il controller stesso
 - [ ] Installazione: `mvn package` → `target/majordome.hpi`, *Gestisci Jenkins →
       Plugin → Avanzate → Deploy plugin*
-- [ ] Pulsante **"risposta sbagliata"** prima del pilota: salva la conversazione in
-      locale, l'admin la esporta, e diventa (anonimizzata) un caso del benchmark
+- [x] Pulsante **"risposta sbagliata"** (2026-12-03): sotto ogni risposta,
+      con una nota facoltativa. Salva la risposta e le 12 voci di conversazione
+      prima, con i segreti redatti, in `$JENKINS_HOME/majordome/feedback` (le
+      ultime 500, mai inviate altrove). Gli admin le vedono nella pagina admin, le
+      scaricano in JSON e le eliminano; diventano casi del benchmark solo a mano,
+      con nomi inventati
 - [ ] Nessun dato del lavoro nel repository pubblico: i casi presi dal pilota si
       anonimizzano (nomi di job, repository, host, persone)
 

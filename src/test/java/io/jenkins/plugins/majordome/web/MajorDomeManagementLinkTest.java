@@ -119,6 +119,33 @@ class MajorDomeManagementLinkTest {
     }
 
     @Test
+    void readOnlyWithOneClickKeepsTheReadToolPolicies() throws Exception {
+        MajorDomeConfiguration.get().setToolPolicies(List.of(new ToolPolicy("get_build_log", ToolPolicy.Mode.DISABLED)));
+        JenkinsRule.WebClient wc = client("admin");
+        assertEquals(200, post(wc, "manage/majordome-admin/changesMode?mode=READ_ONLY").getWebResponse().getStatusCode());
+        assertTrue(io.jenkins.plugins.majordome.policy.ToolPolicies.isReadOnly());
+        assertTrue(io.jenkins.plugins.majordome.policy.ToolPolicies.isDisabled("get_build_log"), "kept");
+        assertFalse(io.jenkins.plugins.majordome.policy.ToolPolicies.isDisabled("list_jobs"));
+        HtmlPage page = wc.goTo("manage/majordome-admin");
+        assertTrue(page.getElementById("majordome-changes-mode").getTextContent().contains("Read only"));
+
+        // In read-only mode the model is not even offered a tool that changes something.
+        try (ACLContext ignored = ACL.as2(User.getById("dev", true).impersonate2())) {
+            ScriptedProvider model = new ScriptedProvider().text("ok");
+            new ChatService(model, 10, Duration.ofMinutes(10)).chat(ConversationStore.get().forUser("dev"), "hi", null);
+            assertFalse(model.offeredTools().contains("trigger_build"), model.offeredTools().toString());
+            assertTrue(model.offeredTools().contains("list_jobs"));
+        }
+
+        post(wc, "manage/majordome-admin/changesMode?mode=FOUR_EYES");
+        assertEquals(ToolPolicy.Mode.FOUR_EYES, io.jenkins.plugins.majordome.policy.ToolPolicies.modeOf("trigger_build"));
+        post(wc, "manage/majordome-admin/changesMode?mode=ENABLED");
+        assertEquals(ToolPolicy.Mode.ENABLED, io.jenkins.plugins.majordome.policy.ToolPolicies.modeOf("trigger_build"));
+        assertTrue(io.jenkins.plugins.majordome.policy.ToolPolicies.isDisabled("get_build_log"), "still kept");
+        assertEquals(403, post(client("dev"), "manage/majordome-admin/changesMode?mode=ENABLED").getWebResponse().getStatusCode());
+    }
+
+    @Test
     void onlyAdministratorsOpenThePage() throws Exception {
         String id = waitingRequest();
         JenkinsRule.WebClient wc = client("dev");

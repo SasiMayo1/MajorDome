@@ -30,6 +30,34 @@ public final class ToolPolicies {
         return tool instanceof WriteTool && modeOf(tool.getName()) == ToolPolicy.Mode.FOUR_EYES;
     }
 
+    /** The tools that change something. */
+    public static java.util.List<String> writeTools() {
+        return AgentTool.all().stream().filter(t -> t instanceof WriteTool).map(AgentTool::getName).sorted().toList();
+    }
+
+    /** Whether no tool that changes something is offered: the assistant only reads and explains. */
+    public static boolean isReadOnly() {
+        return writeTools().stream().allMatch(ToolPolicies::isDisabled);
+    }
+
+    /**
+     * Sets every write tool to {@code mode} in one go, keeping the policies of read tools: "read only" for a
+     * pilot ({@link ToolPolicy.Mode#DISABLED}), then four eyes, then enabled.
+     */
+    public static void setAllWriteTools(ToolPolicy.Mode mode) {
+        java.util.Set<String> writes = new java.util.HashSet<>(writeTools());
+        java.util.List<ToolPolicy> policies = new java.util.ArrayList<>();
+        for (ToolPolicy p : MajorDomeConfiguration.get().getToolPolicies()) {
+            if (!writes.contains(p.getTool())) {
+                policies.add(p);
+            }
+        }
+        if (mode != ToolPolicy.Mode.ENABLED) {
+            writes.stream().sorted().forEach(t -> policies.add(new ToolPolicy(t, mode)));
+        }
+        MajorDomeConfiguration.get().setToolPolicies(policies);
+    }
+
     @CheckForNull
     static AgentTool find(@CheckForNull String name) {
         if (name == null) {

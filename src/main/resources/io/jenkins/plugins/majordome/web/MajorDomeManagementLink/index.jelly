@@ -31,6 +31,34 @@
         </j:when>
       </j:choose>
 
+      <j:if test="${it.administrator}">
+        <h2 id="changes">${%changes.title}</h2>
+        <j:set var="mode" value="${it.changesMode}"/>
+        <p id="majordome-changes-mode">
+          <j:choose>
+            <j:when test="${mode == 'READ_ONLY'}">${%changes.READ_ONLY}</j:when>
+            <j:when test="${mode == 'FOUR_EYES'}">${%changes.FOUR_EYES}</j:when>
+            <j:when test="${mode == 'ENABLED'}">${%changes.ENABLED}</j:when>
+            <j:otherwise>${%changes.MIXED}</j:otherwise>
+          </j:choose>
+        </p>
+        <j:forEach var="m" items="READ_ONLY,FOUR_EYES,ENABLED">
+          <j:if test="${m != mode}">
+            <form method="post" action="changesMode" style="display:inline">
+              <input type="hidden" name="mode" value="${m}"/>
+              <button type="submit" class="jenkins-button">
+                <j:choose>
+                  <j:when test="${m == 'READ_ONLY'}">${%changes.to.READ_ONLY}</j:when>
+                  <j:when test="${m == 'FOUR_EYES'}">${%changes.to.FOUR_EYES}</j:when>
+                  <j:otherwise>${%changes.to.ENABLED}</j:otherwise>
+                </j:choose>
+              </button>
+            </form>
+          </j:if>
+        </j:forEach>
+        <p class="jenkins-!-color-secondary">${%changes.help}</p>
+      </j:if>
+
       <h2>${%Waiting for approval}</h2>
       <j:set var="waiting" value="${it.waiting}"/>
       <j:choose>
@@ -116,6 +144,49 @@
           </table>
         </j:otherwise>
       </j:choose>
+
+      <j:if test="${it.administrator}">
+        <h2 id="feedback">${%feedback.title}</h2>
+        <j:set var="reports" value="${it.feedback}"/>
+        <j:choose>
+          <j:when test="${reports.isEmpty()}">
+            <p class="jenkins-!-color-secondary">${%feedback.none}</p>
+          </j:when>
+          <j:otherwise>
+            <table class="jenkins-table" id="majordome-feedback">
+              <thead>
+                <tr>
+                  <th>${%Time}</th>
+                  <th>${%User}</th>
+                  <th>${%feedback.question}</th>
+                  <th>${%feedback.reply}</th>
+                  <th>${%feedback.note}</th>
+                  <th/>
+                </tr>
+              </thead>
+              <tbody>
+                <j:forEach var="r" items="${reports}">
+                  <tr>
+                    <td>${r.time()}</td>
+                    <td>${r.user()}</td>
+                    <td>${r.question()}</td>
+                    <td>${r.reply()}</td>
+                    <td>${r.note()}</td>
+                    <td>
+                      <a href="feedbackJson?id=${r.id()}" class="jenkins-button">JSON</a>
+                      <form method="post" action="deleteFeedback" style="display:inline">
+                        <input type="hidden" name="id" value="${r.id()}"/>
+                        <button type="submit" class="jenkins-button jenkins-button--tertiary">${%Delete}</button>
+                      </form>
+                    </td>
+                  </tr>
+                </j:forEach>
+              </tbody>
+            </table>
+          </j:otherwise>
+        </j:choose>
+        <p class="jenkins-!-color-secondary">${%feedback.help}</p>
+      </j:if>
 
       <h2 id="audit">${%Audit log}</h2>
       <j:set var="broken" value="${it.brokenAuditLine}"/>

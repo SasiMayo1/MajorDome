@@ -320,6 +320,30 @@ public class MajorDomeRootAction implements RootAction, StaplerProxy {
         }
     }
 
+    /**
+     * "Wrong answer": keeps the reply ({@code ordinal}, counting the replies of this conversation from 0) and
+     * what led to it, with the user's note, for the administrators and the benchmark.
+     */
+    @POST
+    public void doFeedback(StaplerRequest2 req, StaplerResponse2 rsp) throws IOException {
+        JsonNode body = readBody(req);
+        String userId = Jenkins.getAuthentication2().getName();
+        try {
+            var conv = conversation();
+            var provider = MajorDomeConfiguration.get().getProvider();
+            String id;
+            synchronized (conv) {
+                id = io.jenkins.plugins.majordome.feedback.FeedbackStore.get().add(userId, conv.getTranscript(),
+                        body.path("ordinal").asInt(-1), body.path("note").asText(""),
+                        provider == null ? "" : provider.fingerprint());
+            }
+            io.jenkins.plugins.majordome.audit.AuditLog.get().append("feedback", userId, Json.object().put("id", id));
+            write(rsp, HttpServletResponse.SC_OK, Json.object().put("status", "OK").put("id", id));
+        } catch (IllegalArgumentException e) {
+            error(rsp, HttpServletResponse.SC_BAD_REQUEST, e.getMessage());
+        }
+    }
+
     @POST
     public void doReset(StaplerResponse2 rsp) throws IOException {
         String userId = Jenkins.getAuthentication2().getName();

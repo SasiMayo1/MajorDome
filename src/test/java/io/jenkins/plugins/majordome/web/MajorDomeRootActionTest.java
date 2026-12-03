@@ -66,6 +66,51 @@ class MajorDomeRootActionTest {
     }
 
     @Test
+    void aWrongAnswerIsKeptWithItsConversationForTheAdministrators() throws Exception {
+        model.text("The build failed because of password=hunter2 in the log.").text("Second reply.");
+        JenkinsRule.WebClient wc = j.createWebClient().login("dev");
+        post(wc, "majordome/chat", "{\"message\":\"hello there\",\"page\":\"/\"}", true);
+        post(wc, "majordome/chat", "{\"message\":\"and then?\",\"page\":\"/\"}", true);
+
+        Page page = post(wc, "majordome/feedback", "{\"ordinal\":0,\"note\":\"it is not the password\"}", true);
+        assertEquals(200, page.getWebResponse().getStatusCode());
+        String id = Json.parse(page.getWebResponse().getContentAsString()).path("id").asText();
+
+        var store = io.jenkins.plugins.majordome.feedback.FeedbackStore.get();
+        var reports = store.list(10);
+        assertEquals(1, reports.size());
+        assertEquals("dev", reports.get(0).user());
+        assertEquals("hello there", reports.get(0).question());
+        assertTrue(reports.get(0).reply().contains("password=[REDACTED]"), "secrets redacted: " + reports.get(0).reply());
+        JsonNode saved = Json.parse(store.read(id));
+        assertEquals(2, saved.path("conversation").size(), "up to the reported reply, not after it");
+        assertEquals("it is not the password", saved.path("note").asText());
+
+        wc.setThrowExceptionOnFailingStatusCode(false);
+        assertEquals(400, post(wc, "majordome/feedback", "{\"ordinal\":5}", true).getWebResponse().getStatusCode());
+        assertEquals(null, store.read("../../secrets/master"), "ids are checked");
+        assertTrue(store.delete(id));
+        assertEquals(0, store.count());
+    }
+
+    @Test
+    void aModelThatDoesNotAnswerIsExplainedInWords() throws Exception {
+        int port;
+        try (java.net.ServerSocket free = new java.net.ServerSocket(0)) {
+            port = free.getLocalPort(); // closed: nothing listens there
+        }
+        MajorDomeConfiguration.get().setProvider(
+                new io.jenkins.plugins.majordome.llm.OpenAiCompatibleProvider("http://127.0.0.1:" + port + "/v1", "qwen2.5:3b"));
+        JenkinsRule.WebClient wc = j.createWebClient().login("dev");
+        wc.setThrowExceptionOnFailingStatusCode(false);
+        String body = post(wc, "majordome/chatStream", "{\"message\":\"hi\",\"page\":\"/\"}", true)
+                .getWebResponse().getContentAsString();
+        assertTrue(body.contains("The model does not answer: http://127.0.0.1:" + port + "/v1 cannot be reached"), body);
+        assertTrue(body.contains("Tell an administrator."), body);
+        assertTrue(!body.contains("ConnectException"), "no Java in the user's message: " + body);
+    }
+
+    @Test
     void chatStreamSendsEventsThenDone() throws Exception {
         j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
                 .grant(Jenkins.READ, Item.READ, Item.BUILD, MajorDomePermissions.USE).everywhere().to("dev"));

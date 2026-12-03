@@ -205,3 +205,27 @@
 .majordome-usage--exhausted {
   color: var(--error-color, #c00);
 }
+
+/* "Wrong answer" under a reply: quiet until hovered. */
+.majordome-feedback {
+  margin: -0.25rem 0 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-color-secondary, #666);
+}
+.majordome-feedback-button {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  opacity: 0.6;
+}
+.majordome-feedback-button:hover,
+.majordome-feedback-button:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+}
+.majordome-feedback-error {
+  color: var(--error-color, #c00);
+}

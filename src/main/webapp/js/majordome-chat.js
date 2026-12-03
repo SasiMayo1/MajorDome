@@ -55,6 +55,10 @@
       usage: "This month: {0} tokens",
       usageOf: "This month: {0} of {1} tokens",
       cost: "≈ {0}",
+      wrong: "Wrong answer",
+      wrongTitle: "Report this reply to the administrators, with the conversation that led to it",
+      wrongPrompt: "What is wrong with this reply? (optional)",
+      wrongThanks: "Reported. Thank you: it helps make the assistant better.",
     },
     it: {
       newChat: "Nuova chat",
@@ -84,6 +88,10 @@
       usage: "Questo mese: {0} token",
       usageOf: "Questo mese: {0} token su {1}",
       cost: "≈ {0}",
+      wrong: "Risposta sbagliata",
+      wrongTitle: "Segnala questa risposta agli amministratori, con la conversazione che l'ha preceduta",
+      wrongPrompt: "Cosa c'è di sbagliato in questa risposta? (facoltativo)",
+      wrongThanks: "Segnalata. Grazie: serve a migliorare l'assistente.",
     },
   };
   const lang = STRINGS[root.dataset.lang] ? root.dataset.lang : "en";
@@ -351,6 +359,36 @@
     return m;
   }
 
+  // "Wrong answer" under a finished reply. The server counts the replies of the conversation the same way.
+  function addFeedback(bubble) {
+    if (!bubble || !bubble.isConnected || (bubble.nextSibling && bubble.nextSibling.classList &&
+        bubble.nextSibling.classList.contains("majordome-feedback"))) {
+      return;
+    }
+    const box = el("div", "majordome-feedback");
+    const btn = el("button", "majordome-feedback-button", "👎 " + t("wrong"));
+    btn.type = "button";
+    btn.title = t("wrongTitle");
+    btn.addEventListener("click", function () {
+      const note = window.prompt(t("wrongPrompt"), "");
+      if (note === null) {
+        return;
+      }
+      const ordinal = Array.prototype.indexOf.call(log.querySelectorAll(".majordome-msg--assistant"), bubble);
+      btn.disabled = true;
+      call("feedback", { ordinal: ordinal, note: note })
+        .then(function () {
+          box.textContent = t("wrongThanks");
+        })
+        .catch(function (e) {
+          btn.disabled = false;
+          box.appendChild(el("span", "majordome-feedback-error", " " + e.message));
+        });
+    });
+    box.appendChild(btn);
+    bubble.after(box);
+  }
+
   const STATUS_LABEL = {
     PENDING: t("pending"),
     AWAITING_APPROVAL: t("awaiting"),
@@ -406,7 +444,7 @@
         addMessage("user", e.text);
         break;
       case "ASSISTANT":
-        addMessage("assistant", e.text);
+        addFeedback(addMessage("assistant", e.text));
         break;
       case "ERROR":
         addMessage("error", e.text);
@@ -541,6 +579,7 @@
             }
             bubble.innerHTML = renderMarkdown(data.reply);
           }
+          addFeedback(bubble);
           (data.proposals || []).forEach(showProposal);
           scroll();
           break;

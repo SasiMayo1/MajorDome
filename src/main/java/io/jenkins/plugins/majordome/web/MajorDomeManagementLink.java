@@ -183,6 +183,67 @@ public class MajorDomeManagementLink extends ManagementLink {
         return line < 0 ? null : line;
     }
 
+    /** "READ_ONLY", "FOUR_EYES", "ENABLED" or "MIXED": what the write tools do, all together. */
+    public String getChangesMode() {
+        var writes = io.jenkins.plugins.majordome.policy.ToolPolicies.writeTools();
+        var modes = writes.stream().map(io.jenkins.plugins.majordome.policy.ToolPolicies::modeOf).distinct().toList();
+        if (modes.size() != 1) {
+            return "MIXED";
+        }
+        return switch (modes.get(0)) {
+            case DISABLED -> "READ_ONLY";
+            case FOUR_EYES -> "FOUR_EYES";
+            case ENABLED -> "ENABLED";
+        };
+    }
+
+    /** One click for all the tools that change something: read only, four eyes, or enabled. */
+    @RequirePOST
+    public HttpResponse doChangesMode(@QueryParameter String mode) {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        io.jenkins.plugins.majordome.policy.ToolPolicy.Mode m = switch (Util.fixNull(mode)) {
+            case "READ_ONLY" -> io.jenkins.plugins.majordome.policy.ToolPolicy.Mode.DISABLED;
+            case "FOUR_EYES" -> io.jenkins.plugins.majordome.policy.ToolPolicy.Mode.FOUR_EYES;
+            case "ENABLED" -> io.jenkins.plugins.majordome.policy.ToolPolicy.Mode.ENABLED;
+            default -> null;
+        };
+        if (m == null) {
+            return HttpResponses.redirectTo(".");
+        }
+        io.jenkins.plugins.majordome.policy.ToolPolicies.setAllWriteTools(m);
+        io.jenkins.plugins.majordome.audit.AuditLog.get().append("changes_mode", Jenkins.getAuthentication2().getName(),
+                io.jenkins.plugins.majordome.util.Json.object().put("mode", mode));
+        return HttpResponses.redirectTo(".#changes");
+    }
+
+    /** Replies users marked as wrong, newest first. They hold conversations: administrators only. */
+    public List<io.jenkins.plugins.majordome.feedback.FeedbackStore.Report> getFeedback() {
+        if (!isAdministrator()) {
+            return List.of();
+        }
+        return io.jenkins.plugins.majordome.feedback.FeedbackStore.get().list(50);
+    }
+
+    /** One report as JSON, to turn it into a benchmark case (with the names made up). */
+    public void doFeedbackJson(@QueryParameter String id, org.kohsuke.stapler.StaplerResponse2 rsp) throws IOException {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        String json = io.jenkins.plugins.majordome.feedback.FeedbackStore.get().read(Util.fixNull(id));
+        if (json == null) {
+            rsp.sendError(404);
+            return;
+        }
+        rsp.setContentType("application/json;charset=UTF-8");
+        rsp.setHeader("Content-Disposition", "attachment; filename=\"majordome-feedback-" + id + ".json\"");
+        rsp.getWriter().write(json);
+    }
+
+    @RequirePOST
+    public HttpResponse doDeleteFeedback(@QueryParameter String id) throws IOException {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        io.jenkins.plugins.majordome.feedback.FeedbackStore.get().delete(Util.fixNull(id));
+        return HttpResponses.redirectTo(".#feedback");
+    }
+
     @RequirePOST
     public HttpResponse doApprove(@QueryParameter String id) {
         Jenkins.get().checkPermission(Jenkins.ADMINISTER);
