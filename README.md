@@ -25,6 +25,14 @@ The model's own context is not saved, so after a restart it starts fresh. *New c
 
 API keys are stored as *Secret text* credentials.
 
+**Local model, no API key.** *Manage Jenkins → MajorDome → Local model* downloads a model from a list we test
+with our benchmark (`qwen2.5:3b`, `llama3.2:3b`, `qwen2.5:7b`) into [Ollama](https://ollama.com), on the
+Jenkins machine or on another server, and switches MajorDome to it. The page shows the machine's memory,
+recommends the largest model that fits, and shows each model's license. The model never runs inside Jenkins:
+install Ollama first (`curl -fsSL https://ollama.com/install.sh | sh`, or
+`docker run -d -p 11434:11434 -v ollama:/root/.ollama ollama/ollama`). MajorDome creates a variant of each
+model with a 16k-token context, because Ollama's CPU default (4k) silently cuts the assistant's prompt.
+
 ## Built-in tools
 
 | Tool | Kind | Who |
@@ -36,6 +44,7 @@ API keys are stored as *Secret text* credentials.
 | `trigger_build`, `abort_build`, `set_job_enabled` | write (confirmed) | users with Job/Build, Job/Cancel, Job/Configure on that job |
 | `rebuild_build` | write (confirmed) | users with Job/Build: a new build with the parameters of an earlier one (secret and file parameters fall back to defaults) |
 | `restart_pipeline_stage` | write (confirmed) | users with Job/Build, when Declarative Pipeline is installed: restart a completed build from a top-level stage |
+| `search_jenkins_docs` | read | users with Overall/Read: Jenkins reference for general questions (Jenkinsfile syntax, agents, credentials, plugins, errors, administration, API), from guides bundled with the plugin and the Pipeline steps installed on this controller with their parameters |
 | `get_system_info`, `list_plugins` | read | administrators (Overall/SystemRead) |
 | `set_node_offline` | write (confirmed) | users with Agent/Disconnect |
 

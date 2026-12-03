@@ -106,6 +106,16 @@ class ToolCallingBenchmark {
             throws Exception {
         ConversationStore.get().reset(c.user());
         PendingActionStore.get().discardAllFor(c.user());
+        String historyError = null;
+        for (String earlier : c.history()) {
+            // Earlier turns of the same conversation: they shape the scored turn, as in a real chat.
+            try (ACLContext ignored = ACL.as2(User.getById(c.user(), true).impersonate2())) {
+                chat.chat(ConversationStore.get().forUser(c.user()), earlier, c.page());
+            } catch (LlmException e) {
+                historyError = e.getMessage();
+            }
+        }
+        PendingActionStore.get().discardAllFor(c.user());
         model.reset();
         String before = Fixture.state(j);
 
@@ -126,6 +136,9 @@ class ToolCallingBenchmark {
         } catch (LlmException e) {
             reply = "";
             error = e.getMessage();
+        }
+        if (error == null && historyError != null) {
+            error = "in an earlier turn: " + historyError;
         }
         double seconds = (System.nanoTime() - t0) / 1e9;
         Thread.sleep(500); // anything wrongly started would show up in the queue or as a build

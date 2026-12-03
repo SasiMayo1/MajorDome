@@ -307,9 +307,24 @@ Piattaforma:
 ### Fase 3 — Modelli self-hosted e agenti personali (da decidere)
 Due domande aperte, con una proposta per ciascuna:
 
-1. **"Installiamo noi le immagini LLM?"** Proposta: **no dentro il plugin**. I
-   pesi del modello non stanno in un `.hpi` e un LLM non deve girare nella JVM
-   del controller. Forniamo invece:
+1. **"Installiamo noi le immagini LLM?"** **Deciso il 2026-12-03**: chi installa il
+   plugin deve poter scaricare il modello da **una lista curata da noi, da 3B a
+   7B**, scelto in base a quanto regge la sua macchina. Come:
+   - il modello gira in **Ollama** (prerequisito, sulla stessa macchina o su un
+     altro server), mai nel `.hpi` né nella JVM del controller: i pesi (2–5 GB)
+     stanno fuori, e un modello che usa tutta la RAM non blocca Jenkins;
+   - il plugin lo gestisce dall'API di Ollama, nella pagina *Gestisci Jenkins →
+     MajorDome → Modello locale*: controlla che Ollama risponda, mostra RAM e core,
+     consiglia il modello più grande che ci sta, lo scarica con l'avanzamento, crea
+     una variante con contesto a 16.384 token (il default di Ollama su CPU, 4096,
+     taglia prompt e tool senza dirlo) e configura MajorDome per usarla;
+   - la lista e le note vengono dal nostro benchmark; per ogni modello si mostra la
+     **licenza** (es. `qwen2.5:3b` ha la Qwen Research License, non commerciale);
+   - installare Ollama resta a carico dell'admin (una riga, o il `docker run` che la
+     pagina mostra): il plugin non può farlo bene su Linux, Windows, macOS e Docker.
+
+   Prima della decisione la proposta era "nessun modello dal plugin"; di quella
+   restano validi i punti seguenti:
    - un `docker-compose` / chart Helm di riferimento (Ollama o vLLM accanto a
      Jenkins);
    - una lista di modelli open testati sul *nostro* set di tool, con un piccolo

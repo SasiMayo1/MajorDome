@@ -13,6 +13,7 @@ import io.jenkins.plugins.majordome.actions.ActionException;
 import io.jenkins.plugins.majordome.actions.ApprovalStore;
 import io.jenkins.plugins.majordome.agent.ChatService;
 import io.jenkins.plugins.majordome.audit.AuditLog;
+import io.jenkins.plugins.majordome.local.LocalModelPage;
 import io.jenkins.plugins.majordome.usage.UsageStore;
 import io.jenkins.plugins.majordome.util.Json;
 import java.io.IOException;
@@ -76,6 +77,11 @@ public class MajorDomeManagementLink extends ManagementLink {
         int waiting = ApprovalStore.get().waiting().size();
         return waiting == 0 ? null : new Badge(String.valueOf(waiting),
                 waiting + " change(s) waiting for approval", Badge.Severity.WARNING);
+    }
+
+    /** {@code /manage/majordome-admin/local}: download and choose a local model. Administrators only. */
+    public LocalModelPage getLocal() {
+        return new LocalModelPage();
     }
 
     private static void checkRead() {

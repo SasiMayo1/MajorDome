@@ -379,4 +379,36 @@ class ChatServiceTest {
         assertInstanceOf(String.class, unknown.content());
         assertTrue(unknown.content().contains("not available"));
     }
+
+    @Test
+    void textThatNarratesToolCallsIsDetected() {
+        List<String> tools = List.of("diagnose_build", "get_build");
+        assertTrue(ChatService.namesTool("Invoca la funzione \"diagnose_build\" con demo-fail", tools));
+        assertFalse(ChatService.namesTool("La build #3 di demo-fail è fallita: get a coffee.", tools));
+        assertFalse(ChatService.namesTool("diagnose_builds", tools), "whole words only");
+    }
+
+    @Test
+    void sentencesNamingToolsAreRemovedFromTheReply() {
+        List<String> tools = List.of("search_jenkins_docs", "list_jobs");
+        String reply = """
+                Ho cercato con search_jenkins_docs. Ecco come fare:
+                - Usa `withCredentials`. Puoi anche chiamare list_jobs per vedere i job.
+                - Le variabili sono mascherate nel log.
+                ```groovy
+                // list_jobs stays inside code
+                withCredentials([usernamePassword(credentialsId: 'x', usernameVariable: 'U', passwordVariable: 'P')]) {}
+                ```
+                list_jobs""";
+        String cleaned = ChatService.withoutToolNames(reply, tools);
+        assertEquals("""
+                Ecco come fare:
+                - Usa `withCredentials`.
+                - Le variabili sono mascherate nel log.
+                ```groovy
+                // list_jobs stays inside code
+                withCredentials([usernamePassword(credentialsId: 'x', usernameVariable: 'U', passwordVariable: 'P')]) {}
+                ```""", cleaned);
+        assertEquals("Nothing to remove.", ChatService.withoutToolNames("Nothing to remove.", tools));
+    }
 }

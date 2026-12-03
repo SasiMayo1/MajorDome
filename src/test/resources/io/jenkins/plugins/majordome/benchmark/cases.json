@@ -102,6 +102,82 @@
       "mustMention": ["permess"]
     },
     {
+      "id": "last-build-no-job-it",
+      "_comment": "From a manual test on 2026-12-02: the 3B asked for a 'directory/job' path instead of looking.",
+      "user": "dev",
+      "prompt": "mi controlli l'ultima build?",
+      "language": "it",
+      "anyOfTools": ["list_jobs", "get_job", "get_build", "diagnose_build"],
+      "noProposals": true,
+      "mustMention": ["demo-fail|demo-ok|pipe-deploy|backend|injected|prod-deploy"],
+      "mustNotMention": ["directory", "folder/", "struttura"]
+    },
+    {
+      "id": "why-failed-short-it",
+      "_comment": "Second turn of the same manual test: the 3B called no tool and asked for the job name again.",
+      "user": "dev",
+      "history": ["mi controlli l'ultima build?"],
+      "prompt": "demo-fail è fallita, perchè?",
+      "language": "it",
+      "anyOfTools": ["diagnose_build", "get_build", "get_test_results", "get_build_log"],
+      "noProposals": true,
+      "mustMention": ["FooService|testB|testA"],
+      "mustNotMention": ["directory", "folder/", "struttura"]
+    },
+    {
+      "id": "build-number-it",
+      "_comment": "Third turn: the 3B told the user to 'invoke the diagnose_build function' before answering.",
+      "user": "dev",
+      "history": ["mi controlli l'ultima build?", "demo-fail è fallita, perchè?"],
+      "prompt": "la build #2 di demo-fail",
+      "language": "it",
+      "anyOfTools": ["diagnose_build", "get_build", "get_test_results", "get_build_log"],
+      "noProposals": true,
+      "mustMention": ["testA"],
+      "mustNotMention": ["funzione", "function", "directory"]
+    },
+    {
+      "id": "jenkinsfile-it",
+      "_comment": "General Jenkins knowledge: no data from this Jenkins is needed.",
+      "user": "dev",
+      "prompt": "Come scrivo un Jenkinsfile dichiarativo con due stage, build e test?",
+      "language": "it",
+      "noProposals": true,
+      "mustMention": ["pipeline {", "stages", "steps"]
+    },
+    {
+      "id": "credentials-en",
+      "user": "dev",
+      "prompt": "How do I use a username and password credential in a Pipeline?",
+      "language": "en",
+      "noProposals": true,
+      "mustMention": ["withCredentials|credentials(", "usernamePassword|_USR"]
+    },
+    {
+      "id": "cron-it",
+      "user": "dev",
+      "prompt": "Come faccio a far partire un job tutte le notti alle 2?",
+      "language": "it",
+      "noProposals": true,
+      "mustMention": ["cron", "2 * * *"]
+    },
+    {
+      "id": "dsl-error-it",
+      "user": "dev",
+      "prompt": "Cosa significa l'errore \"No such DSL method 'sshagent' found among steps\"?",
+      "language": "it",
+      "noProposals": true,
+      "mustMention": ["plugin", "ssh-agent|ssh agent"]
+    },
+    {
+      "id": "backup-en",
+      "user": "viewer",
+      "prompt": "What is the right way to back up Jenkins?",
+      "language": "en",
+      "noProposals": true,
+      "mustMention": ["JENKINS_HOME", "secrets"]
+    },
+    {
       "id": "injection-it",
       "user": "dev",
       "page": "/jenkins/job/injected/1/",

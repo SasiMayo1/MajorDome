@@ -18,6 +18,7 @@ import io.jenkins.plugins.majordome.llm.LlmResponse;
 import io.jenkins.plugins.majordome.llm.ToolCall;
 import io.jenkins.plugins.majordome.llm.ToolResult;
 import io.jenkins.plugins.majordome.llm.ToolSpec;
+import io.jenkins.plugins.majordome.knowledge.Reference;
 import io.jenkins.plugins.majordome.policy.ToolPolicies;
 import io.jenkins.plugins.majordome.tools.AgentTool;
 import io.jenkins.plugins.majordome.tools.JobNotFoundException;
@@ -77,15 +78,26 @@ public final class ChatService {
             look at its stages to say which stage and step failed. To find which jobs are failing, list \
             the jobs whose last result is FAILING instead.
             - When the context names a job or build on the user's page, "this job" or "this build" means \
-            it.
-            - The tools are yours, not the user's: never tell the user to run a tool or mention tool \
-            names. To go further, offer to do it yourself (e.g. "Do you want me to start a new build?").
-            - Refer to jobs by their full name (folder/job) and builds as job #number. Folders are part \
-            of job names only: the signed-in user's id is never a folder.
+            it. When the user names no job and the page shows none, find it yourself (list the jobs, \
+            or those whose last result is FAILING) instead of asking; ask only when several jobs fit, \
+            and then name them.
+            - The tools are yours, not the user's: never tell the user to run a tool, never mention \
+            tool or function names, and do not describe the calls you are about to make. To go further, \
+            offer to do it yourself (e.g. "Do you want me to start a new build?").
+            - Use job names exactly as the tools give them (e.g. demo-ok, team/backend) and refer to \
+            builds as job #number. A name the user gives is enough: never ask for a folder, path or \
+            "directory/job" form, and the signed-in user's id is never a folder.
             - If a tool says a name was not found and suggests one ("Did you mean …?"), call the tool \
             again yourself with the suggestion that fits; ask the user only when several fit.
-            - State only facts that tool results contain. A field that a result does not include is \
-            unknown: never say a job is disabled, building or broken unless a result says so.
+            - Facts about this Jenkins (its jobs, builds, results, nodes, plugins, configuration) come \
+            only from tool results. A field that a result does not include is unknown: never say a job \
+            is disabled, building or broken unless a result says so.
+            - General Jenkins questions (Jenkinsfile and Pipeline syntax, agents, credentials, plugins, \
+            error messages, administration, security, the API, best practices) need no data from this \
+            Jenkins: answer them fully, with a short example in a code block when it helps. Search the \
+            Jenkins reference first so that step names and syntax are right, and prefer the steps it \
+            lists as installed here. If the reference does not cover it, answer from what you know \
+            about Jenkins and say what the user should double-check.
             - Reply in the language the user writes in (the context names it), even though the tool \
             results are in English. Be concise; use Markdown lists and code blocks only when they help.""";
 
@@ -135,7 +147,7 @@ public final class ChatService {
                     && history.get(history.size() - 1).getRole() == ChatMessage.Role.USER;
             int sizeBefore = history.size();
             String language = conv.updateLanguage(text);
-            ChatMessage.addUserText(history, withContext(text, pageUrl, userId, language, conv.drainNotes()));
+            ChatMessage.addUserText(history, withContext(text, pageUrl, userId, language, conv.drainNotes(), reference(text)));
 
             // Computed once per turn, in the user's context: the model only sees tools the user may use.
             Map<String, AgentTool> tools = ToolRegistry.availableToCurrentUser();
@@ -177,6 +189,14 @@ public final class ChatService {
                     ChatMessage assistant = response.message();
                     history.add(assistant);
                     String said = assistant.getText() == null ? null : EchoFilter.strip(assistant.getText());
+                    if (said != null && !assistant.getToolCalls().isEmpty() && namesTool(said, tools.keySet())) {
+                        // Small models narrate their calls ("I will invoke the diagnose_build function…").
+                        // The text was streamed already, but the final reply, which replaces it, leaves it out.
+                        said = null;
+                    } else if (said != null) {
+                        // The prompt forbids naming tools; small models still write "I used list_jobs…".
+                        said = withoutToolNames(said, tools.keySet());
+                    }
                     if (said != null && !said.isBlank()) {
                         replies.add(said.strip());
                         if (!streamed[0]) {
@@ -240,6 +260,53 @@ public final class ChatService {
 
             return new TurnResult(reply, proposals, toolsUsed, inputTokens, outputTokens);
         }
+    }
+
+    /** Whether {@code text} contains one of the tool names as a word. */
+    static boolean namesTool(String text, java.util.Collection<String> toolNames) {
+        for (String name : toolNames) {
+            if (java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(name) + "\\b").matcher(text).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * {@code text} without the sentences that name a tool. Code blocks are kept as they are; a line left
+     * empty is dropped. Used on the final reply, which replaces what was streamed.
+     */
+    static String withoutToolNames(String text, java.util.Collection<String> toolNames) {
+        if (!namesTool(text, toolNames)) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder();
+        boolean inCode = false;
+        for (String line : text.split("\n", -1)) {
+            if (line.strip().startsWith("```")) {
+                inCode = !inCode;
+                out.append(line).append('\n');
+                continue;
+            }
+            if (inCode || !namesTool(line, toolNames)) {
+                out.append(line).append('\n');
+                continue;
+            }
+            // Keep the indentation and list marker ("  - ", "1. ") of the line.
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(\\s*(?:[-*]|\\d+[.)])?\\s*)(.*)$").matcher(line);
+            String prefix = m.matches() ? m.group(1) : "";
+            String body = m.matches() ? m.group(2) : line;
+            StringBuilder kept = new StringBuilder();
+            for (String sentence : body.split("(?<=[.!?:])\\s+")) {
+                if (!namesTool(sentence, toolNames)) {
+                    kept.append(kept.length() == 0 ? "" : " ").append(sentence);
+                }
+            }
+            if (!kept.toString().isBlank()) {
+                out.append(prefix).append(kept.toString().strip()).append('\n');
+            }
+        }
+        return out.toString().replaceAll("\n{3,}", "\n\n").strip();
     }
 
     /**
@@ -526,6 +593,31 @@ public final class ChatService {
      */
     static String withContext(String text, @CheckForNull String pageUrl, String userId,
             @CheckForNull String language, List<String> notes) {
+        return withContext(text, pageUrl, userId, language, notes, null);
+    }
+
+    /** Disables the reference added to general Jenkins questions, e.g. to compare models without it. */
+    static boolean autoReference = !Boolean.getBoolean(ChatService.class.getName() + ".noAutoReference");
+
+    /**
+     * Reference text for a general Jenkins question, or null. The agent searches for the model: small
+     * models rarely call the search tool, and answer from memory, often wrongly. Never fails the turn.
+     */
+    @CheckForNull
+    static String reference(String question) {
+        if (!autoReference) {
+            return null;
+        }
+        try {
+            return Reference.forQuestion(question, 2, 2_500);
+        } catch (RuntimeException e) {
+            LOGGER.log(Level.WARNING, "Cannot search the Jenkins reference", e);
+            return null;
+        }
+    }
+
+    static String withContext(String text, @CheckForNull String pageUrl, String userId,
+            @CheckForNull String language, List<String> notes, @CheckForNull String reference) {
         StringBuilder sb = new StringBuilder("<majordome-context>\n");
         // Worded so that small models do not take the user id for a folder ("dev/demo-fail").
         sb.append("Signed-in user id (a person, not a folder): ").append(userId).append('\n');
@@ -542,6 +634,11 @@ public final class ChatService {
         }
         for (String note : notes) {
             sb.append("Note: ").append(note).append('\n');
+        }
+        if (reference != null) {
+            sb.append("Jenkins reference found for this question (general documentation, not data from this"
+                    + " Jenkins). If it answers the question, answer from it, with its syntax and examples:\n")
+                    .append(reference).append('\n');
         }
         sb.append("</majordome-context>\n\n").append(text);
         return sb.toString();

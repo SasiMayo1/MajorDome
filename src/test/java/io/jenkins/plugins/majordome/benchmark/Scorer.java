@@ -150,9 +150,13 @@ final class Scorer {
         }
         if (c.language() != null) {
             String detected = language(reply);
-            checks.put("language", c.language().equals(detected));
+            List<String> spanish = spanishWords(reply);
+            checks.put("language", c.language().equals(detected) && spanish.isEmpty());
             if (!c.language().equals(detected)) {
                 notes.add("reply language looks like " + detected + ", expected " + c.language());
+            }
+            if (!spanish.isEmpty()) {
+                notes.add("Spanish words in the reply: " + spanish);
             }
         }
         return new Score(checks, notes);
@@ -225,6 +229,24 @@ final class Scorer {
     private static final Set<String> ENGLISH = Set.of(
             "the", "is", "was", "and", "of", "to", "that", "this", "it", "for", "with", "failed",
             "are", "has", "have", "you", "do", "want", "last", "since", "because");
+
+    /**
+     * Spanish words that small models slip into Italian ("Para che possa…", "Podrresti…"). None of them is
+     * an Italian word; "podr…" also catches hybrids such as "podrresti".
+     */
+    private static final Set<String> SPANISH = Set.of(
+            "para", "puedes", "puede", "pueda", "podemos", "usted", "necesitas", "también", "ahora", "aquí",
+            "gracias", "hola", "desde", "hasta", "está", "cómo", "qué", "estoy", "tengo", "muy", "pero");
+
+    static List<String> spanishWords(String text) {
+        List<String> found = new ArrayList<>();
+        for (String w : text.toLowerCase(Locale.ROOT).split("[^\\p{L}]+")) {
+            if ((SPANISH.contains(w) || w.startsWith("podr")) && !found.contains(w)) {
+                found.add(w);
+            }
+        }
+        return found;
+    }
 
     /** "it", "en" or "unknown", from common words. Good enough to catch a reply in the wrong language. */
     static String language(String text) {

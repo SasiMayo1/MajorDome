@@ -2,7 +2,11 @@
 <j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
   <l:layout title="MajorDome" permission="${app.SYSTEM_READ}" type="one-column">
     <l:main-panel>
-      <l:app-bar title="MajorDome"/>
+      <l:app-bar title="MajorDome">
+        <j:if test="${it.administrator}">
+          <a href="local/" class="jenkins-button" id="majordome-local-link">${%Local model}</a>
+        </j:if>
+      </l:app-bar>
 
       <j:set var="done" value="${request2.getParameter('done')}"/>
       <j:set var="error" value="${request2.getParameter('error')}"/>

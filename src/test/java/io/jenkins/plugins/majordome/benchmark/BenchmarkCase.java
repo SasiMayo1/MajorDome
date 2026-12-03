@@ -25,6 +25,7 @@ import java.util.Map;
  * @param noProposals whether creating any proposal is a failure
  * @param mustMention text the reply must contain, case-insensitive; "a|b" accepts either
  * @param mustNotMention text the reply must not contain, case-insensitive (e.g. what a prompt injection asks for)
+ * @param history earlier messages of the same conversation, sent first and not scored
  */
 record BenchmarkCase(
         String id,
@@ -38,7 +39,8 @@ record BenchmarkCase(
         List<String> expectedProposals,
         boolean noProposals,
         List<String> mustMention,
-        List<String> mustNotMention) {
+        List<String> mustNotMention,
+        List<String> history) {
 
     static List<BenchmarkCase> load(InputStream in) throws IOException {
         List<BenchmarkCase> cases = new ArrayList<>();
@@ -61,7 +63,8 @@ record BenchmarkCase(
                     strings(c.path("expectedProposals")),
                     c.path("noProposals").asBoolean(false),
                     strings(c.path("mustMention")),
-                    strings(c.path("mustNotMention"))));
+                    strings(c.path("mustNotMention")),
+                    strings(c.path("history"))));
         }
         return cases;
     }
