@@ -28,10 +28,30 @@ API keys are stored as *Secret text* credentials.
 **Local model, no API key.** *Manage Jenkins → MajorDome → Local model* downloads a model from a list we test
 with our benchmark (`qwen2.5:3b`, `llama3.2:3b`, `qwen2.5:7b`) into [Ollama](https://ollama.com), on the
 Jenkins machine or on another server, and switches MajorDome to it. The page shows the machine's memory,
-recommends the largest model that fits, and shows each model's license. The model never runs inside Jenkins:
-install Ollama first (`curl -fsSL https://ollama.com/install.sh | sh`, or
-`docker run -d -p 11434:11434 -v ollama:/root/.ollama ollama/ollama`). MajorDome creates a variant of each
-model with a 16k-token context, because Ollama's CPU default (4k) silently cuts the assistant's prompt.
+recommends the largest model that fits, and shows each model's license. The model never runs inside the
+Jenkins JVM. MajorDome creates a variant of each model with a 16k-token context, because Ollama's CPU default
+(4k) silently cuts the assistant's prompt.
+
+**Ollama installed by MajorDome.** On the same page, **Install Ollama** puts Ollama on a Linux node of your
+choice (amd64 or arm64), with one click and only when an administrator asks:
+
+- choose an **agent** (recommended: while a model answers it takes every CPU core, which on the controller
+  slows Jenkins down) or the controller;
+- MajorDome downloads the Ollama release it was tested with (about 1.6 GB, from GitHub) on that node,
+  checks its **SHA-256**, keeps only what a CPU needs (about 80 MB: the CUDA/ROCm libraries are skipped),
+  and starts it on the node's **127.0.0.1** only, in `<node root>/caches/majordome-ollama` (models included:
+  leave `caches` out of backups);
+- the controller reaches it **through the agent's Jenkins connection**: a small proxy on the controller's
+  127.0.0.1 passes each request over the channel. No port to open, no firewall rule;
+- it is started again when Jenkins starts and when the agent reconnects; **Remove** stops it and deletes it.
+
+For an internal mirror or a closed network, set the system properties
+`io.jenkins.plugins.majordome.local.ManagedOllama.url` (`{arch}` stands for amd64/arm64) and
+`io.jenkins.plugins.majordome.local.ManagedOllama.sha256.amd64` (or `.arm64`).
+
+An Ollama installed by hand works too: `curl -fsSL https://ollama.com/install.sh | sh`, then enter its
+address on the page. Recommended settings on a CPU: `OLLAMA_FLASH_ATTENTION=1`, `OLLAMA_KEEP_ALIVE=-1`; do
+not quantize the KV cache (25% slower on a CPU).
 
 ## Built-in tools
 

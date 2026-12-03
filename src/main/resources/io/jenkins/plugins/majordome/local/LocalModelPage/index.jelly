@@ -1,7 +1,8 @@
 <?jelly escape-by-default='true'?>
 <j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
   <l:layout title="${%title}" permission="${app.ADMINISTER}" type="one-column">
-    <j:if test="${it.downloading}">
+    <j:set var="managed" value="${it.managed}"/>
+    <j:if test="${it.downloading or managed.busy}">
       <l:header>
         <meta http-equiv="refresh" content="3"/>
       </l:header>
@@ -20,6 +21,50 @@
       <j:if test="${request2.getParameter('deleted') != null}">
         <div class="jenkins-alert jenkins-alert-info" id="majordome-local-notice">${%deleted(request2.getParameter('deleted'))}</div>
       </j:if>
+
+      <h2>${%managed.title}</h2>
+      <div id="majordome-managed">
+        <j:choose>
+          <j:when test="${managed.busy}">
+            <div class="jenkins-alert jenkins-alert-info">
+              <j:choose>
+                <j:when test="${managed.phase() == 'downloading'}">
+                  ${%managed.downloading(managed.nodeLabel, managed.downloadedMb, managed.totalMb)}
+                  <progress max="100" value="${managed.percent >= 0 ? managed.percent : 0}" style="width:100%"/>
+                </j:when>
+                <j:otherwise>${%managed.starting(managed.nodeLabel)}</j:otherwise>
+              </j:choose>
+            </div>
+          </j:when>
+          <j:when test="${managed.installed}">
+            <div class="jenkins-alert ${managed.phase() == 'failed' ? 'jenkins-alert-danger' : 'jenkins-alert-success'}">
+              ${%managed.installed(managed.version(), managed.nodeLabel)}
+              <j:if test="${managed.error() != null}"><br/>${managed.error()}</j:if>
+            </div>
+            <form method="post" action="startOllama" style="display:inline">
+              <button type="submit" class="jenkins-button">${%managed.start}</button>
+            </form>
+            <form method="post" action="removeOllama" style="display:inline">
+              <button type="submit" class="jenkins-button jenkins-button--tertiary">${%managed.remove}</button>
+            </form>
+          </j:when>
+          <j:otherwise>
+            <j:if test="${managed.error() != null}">
+              <div class="jenkins-alert jenkins-alert-danger">${managed.error()}</div>
+            </j:if>
+            <p>${%managed.intro}</p>
+            <form method="post" action="installOllama">
+              <select name="node" class="jenkins-select__input" style="max-width:20em;display:inline-block">
+                <j:forEach var="n" items="${it.nodeChoices}">
+                  <option value="${n.name()}">${n.label()}</option>
+                </j:forEach>
+              </select>
+              <button type="submit" class="jenkins-button jenkins-button--primary">${%managed.install}</button>
+            </form>
+            <p class="jenkins-!-color-secondary">${%managed.note(it.ollamaVersion)}</p>
+          </j:otherwise>
+        </j:choose>
+      </div>
 
       <h2>Ollama</h2>
       <j:set var="ollama" value="${it.ollama(request2.getParameter('url'))}"/>

@@ -346,8 +346,40 @@ Due domande aperte, con una proposta per ciascuna:
      taglia prompt e tool senza dirlo) e configura MajorDome per usarla;
    - la lista e le note vengono dal nostro benchmark; per ogni modello si mostra la
      **licenza** (es. `qwen2.5:3b` ha la Qwen Research License, non commerciale);
-   - installare Ollama resta a carico dell'admin (una riga, o il `docker run` che la
-     pagina mostra): il plugin non può farlo bene su Linux, Windows, macOS e Docker.
+   - **Ollama installato dal plugin con un clic** (rivisto il 2026-12-03; prima
+     restava a carico dell'admin). Non in automatico all'installazione del plugin:
+     scaricare ed eseguire un programma senza che nessuno lo chieda è quello che un
+     team di sicurezza blocca, e chi usa un provider remoto non lo vuole. Quindi:
+     - nella pagina *Modello locale*, **Installa Ollama** e si sceglie **dove**: un
+       **agent** (consigliato: un 3B su CPU occupa tutti i core mentre risponde, e
+       sul controller rallenterebbe Jenkins) oppure il controller, con un avviso;
+     - il plugin scarica sull'agent la versione di Ollama che abbiamo provato,
+       **verifica lo SHA-256** fissato nel plugin, estrae solo la parte per CPU
+       (senza CUDA/ROCm: ~2,5 GB in meno) e lo avvia solo su `127.0.0.1`, con le
+       impostazioni misurate (flash attention, keep-alive, contesto 16k);
+     - il controller ci parla **attraverso il canale di Jenkins con l'agent**: un
+       piccolo proxy sul controller, solo su `127.0.0.1`, gira ogni richiesta
+       all'agent. Nessuna porta da aprire, nessun firewall;
+     - riavvio automatico quando l'agent si riconnette e all'avvio di Jenkins;
+       Overall/Administer per installare, avviare, rimuovere; tutto nell'audit log;
+     - solo Linux amd64/arm64 all'inizio; URL e checksum sovrascrivibili (proprietà
+       di sistema) per mirror interni e reti chiuse.
+     Resta possibile usare un Ollama installato a mano (indirizzo nella pagina).
+   - [x] **Fatto il 2026-12-03** (`ManagedOllama`, `OllamaOnNode`, `OllamaProxy`):
+         Ollama 0.40.19, zstd in Java puro (aircompressor) e tar di Ant, file in
+         `<root del nodo>/caches/majordome-ollama`, porte 11435 (Ollama sul nodo) e
+         11436 (proxy sul controller), entrambe solo su 127.0.0.1. Il processo è
+         fermato solo se pid e istante di avvio coincidono (un pid può essere
+         riusato). Provato end-to-end su un agent WebSocket: download vero e
+         verifica dello SHA-256, 79 MB estratti invece di 2,5 GB, modello scaricato
+         attraverso il proxy, chat con i tool, ripartenza da sola dopo un riavvio di
+         Jenkins, Rimuovi che non lascia porte né file. Test automatici: estrazione
+         senza GPU, archivio che prova a uscire dalla cartella, checksum sbagliato,
+         avvio con le impostazioni giuste e arresto, proxy attraverso un agent vero
+         con lo streaming che resta streaming
+   - [ ] Da valutare: Ollama scarica da sé dei "model recommendations" da
+         ollama.com; capire se si può disattivare per le reti chiuse
+   - [ ] Da valutare: annullare un'installazione in corso; più agent (oggi uno)
    - [x] Pagina *Modello locale* fatta il 2026-12-03 (`LocalModels`, `OllamaClient`,
          `LocalModelCatalog`): un download alla volta, annullabile; Scarica / Usa /
          Elimina solo per Overall/Administer, ognuna scritta nell'audit log

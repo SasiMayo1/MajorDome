@@ -122,6 +122,12 @@
       <artifactId>anthropic-java</artifactId>
       <version>${anthropic-java.version}</version>
     </dependency>
+    <!-- Pure-Java zstd: Ollama's Linux releases are .tar.zst, and agents have no zstd tool we can count on. -->
+    <dependency>
+      <groupId>io.airlift</groupId>
+      <artifactId>aircompressor</artifactId>
+      <version>0.27</version>
+    </dependency>
   </dependencies>
 
   <profiles>

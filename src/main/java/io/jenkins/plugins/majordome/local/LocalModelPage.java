@@ -36,7 +36,66 @@ public class LocalModelPage implements StaplerProxy {
             boolean fits) {}
 
     public String ollamaUrl(@CheckForNull String url) {
-        return Util.fixEmptyAndTrim(url) == null ? LocalModels.configuredOllamaUrl() : OllamaClient.normalize(url);
+        if (Util.fixEmptyAndTrim(url) != null) {
+            return OllamaClient.normalize(url);
+        }
+        String managed = ManagedOllama.get().url();
+        return managed != null ? managed : LocalModels.configuredOllamaUrl();
+    }
+
+    public String getOllamaVersion() {
+        return ManagedOllama.VERSION;
+    }
+
+    public ManagedOllama.Status getManaged() {
+        return ManagedOllama.get().status();
+    }
+
+    /** A node to install Ollama on: its name ("" for the controller) and what the page shows. */
+    public record NodeChoice(String name, String label) {}
+
+    /** The online nodes, agents first: running a model on the controller slows Jenkins down. */
+    public List<NodeChoice> getNodeChoices() {
+        List<NodeChoice> out = new ArrayList<>();
+        for (hudson.model.Node n : Jenkins.get().getNodes()) {
+            hudson.model.Computer c = n.toComputer();
+            if (c != null && c.isOnline()) {
+                out.add(new NodeChoice(n.getNodeName(), n.getNodeName()));
+            }
+        }
+        out.add(new NodeChoice("", "controller (built-in)"));
+        return out;
+    }
+
+    @RequirePOST
+    public HttpResponse doInstallOllama(@QueryParameter String node) {
+        try {
+            ManagedOllama.get().install(Util.fixNull(node));
+            return HttpResponses.redirectTo(".?installing=1");
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return HttpResponses.redirectTo(".?error=" + Util.rawEncode(e.getMessage()));
+        }
+    }
+
+    @RequirePOST
+    public HttpResponse doStartOllama() {
+        Jenkins.get().checkPermission(Jenkins.ADMINISTER);
+        try {
+            ManagedOllama.get().start();
+            return HttpResponses.redirectTo(".");
+        } catch (Exception e) {
+            return HttpResponses.redirectTo(".?error=" + Util.rawEncode(String.valueOf(e.getMessage())));
+        }
+    }
+
+    @RequirePOST
+    public HttpResponse doRemoveOllama() {
+        try {
+            ManagedOllama.get().remove();
+            return HttpResponses.redirectTo(".?removed=1");
+        } catch (Exception e) {
+            return HttpResponses.redirectTo(".?error=" + Util.rawEncode(String.valueOf(e.getMessage())));
+        }
     }
 
     public OllamaState ollama(@CheckForNull String url) {
