@@ -356,6 +356,33 @@ Due domande aperte, con una proposta per ciascuna:
          (12 GB). Le note per modello si aggiornano con i risultati del benchmark.
    - [ ] Da valutare: mostrare la VRAM se c'è una GPU (oggi solo RAM e core)
 
+#### Velocità su CPU (2026-12-03)
+Misurato su un Ryzen 7 (8 core, senza GPU) con `qwen2.5:3b`: legge il prompt a
+~80 token/s, scrive a ~18 token/s; il prompt già letto (istruzioni, foglio base,
+tool: ~4.000 token, sempre identici e in testa) resta nella cache di Ollama e
+costa quasi zero. Quindi il tempo va in: testo nuovo per chiamata, lunghezza della
+risposta, numero di chiamate.
+- [x] **Risposte corte**: "la risposta prima, ~150 parole più un blocco di codice,
+      i dettagli se chiesti"; tetto di 1024 token per risposta (era 2048)
+- [x] **Meno testo nuovo**: se il riferimento ha una risposta esatta (errore noto,
+      step mancante, segreto), solo quella; se il modello cerca nella
+      documentazione quello che il riferimento contiene già, la ricerca non viene
+      rifatta (~3.000 token, ~40 s in meno)
+- [x] **Meno chiamate**: le richieste di creare un job hanno una risposta fissa
+      di MajorDome (nessun tool lo fa ancora; il 3B inventava i passi, es. un
+      "campo URL di Test"), anche per "crealo tu"
+- [x] **Modello sempre caricato**: all'avvio di Jenkins e quando si sceglie un
+      modello, MajorDome chiede a Ollama di caricarlo e tenerlo (`keep_alive`
+      -1): niente ~20 s di caricamento alla prima domanda. Consigliato anche
+      `OLLAMA_KEEP_ALIVE=-1` sul server
+- [x] Impostazioni di Ollama misurate: `OLLAMA_FLASH_ATTENTION=1` +10% nella
+      lettura del prompt; la cache KV a 8 bit (`OLLAMA_KV_CACHE_TYPE=q8_0`) su
+      CPU è più lenta del 25%: da non usare
+- [x] Il benchmark stampa per ogni caso chiamate al modello, token letti e scritti
+- [ ] **GPU integrata** (es. Radeon 780M) con Ollama nativo su Windows e Vulkan:
+      la lettura del prompt può diventare diverse volte più veloce. Da provare
+- [ ] La pagina *Modello locale* mostra le impostazioni consigliate di Ollama
+
 #### Conoscenza di Jenkins (2026-12-03)
 Obiettivo: qualunque modello della lista deve rispondere bene su tutto il mondo
 Jenkins, non solo sui job dell'istanza. I modelli piccoli ricordano male sintassi e

@@ -98,12 +98,14 @@ public final class ChatService {
             is disabled, building or broken unless a result says so.
             - General Jenkins questions (Jenkinsfile and Pipeline syntax, agents, credentials, plugins, \
             error messages, administration, security, the API, best practices) need no data from this \
-            Jenkins: answer them fully, with a short example in a code block when it helps. Search the \
-            Jenkins reference first so that step names and syntax are right, and prefer the steps it \
-            lists as installed here. If the reference does not cover it, answer from what you know \
-            about Jenkins and say what the user should double-check.
+            Jenkins: answer them directly, with a short example in a code block when it helps. When the \
+            message already contains a reference, answer from it without searching again; otherwise \
+            search the Jenkins reference first so that step names and syntax are right, and prefer the \
+            steps it lists as installed here. If the reference does not cover it, answer from what you \
+            know about Jenkins and say what the user should double-check.
             - Reply in the language the user writes in (the context names it), even though the tool \
-            results are in English. Be concise; use Markdown lists and code blocks only when they help.""";
+            results are in English. Keep replies short: the answer first, in at most about 150 words \
+            plus one code block if needed; give more detail only when the user asks for it.""";
 
     /**
      * The instructions, then the Jenkins basics the assistant must never get wrong, whatever the question
@@ -155,7 +157,8 @@ public final class ChatService {
             conv.ensureProvider(provider.fingerprint());
             // What the user asked for: their words, and the question of the assistant they may be answering
             // ("Do you want me to start a new build?" → "yes").
-            String request = Language.userWords(text) + "\n" + lastAssistantReply(conv);
+            String previousReply = lastAssistantReply(conv);
+            String request = Language.userWords(text) + "\n" + previousReply;
             conv.addTranscript(TranscriptEntry.user(text));
             List<ChatMessage> history = conv.messages();
             boolean merged = !history.isEmpty()
@@ -183,9 +186,17 @@ public final class ChatService {
             }
             long inputTokens = 0;
             long outputTokens = 0;
+            // No tool creates jobs yet: the 3B used another write tool in its place, then invented the steps
+            // ("the Test URL field"). The answer is known, so MajorDome gives it without calling the model.
+            String noCreate = JobCreation.reply(Language.userWords(text), previousReply, language);
+            if (noCreate != null) {
+                replies.add(noCreate);
+                listener.onText(noCreate);
+                history.add(ChatMessage.assistant(noCreate, List.of(), null));
+            }
 
             try {
-                for (int i = 0; i < maxIterations; i++) {
+                for (int i = 0; noCreate == null && i < maxIterations; i++) {
                     // Streams this call's text; a blank line separates it from text of earlier calls.
                     boolean[] streamed = {false};
                     boolean separate = !replies.isEmpty();
@@ -225,6 +236,9 @@ public final class ChatService {
                     if (said != null && "Italian".equals(language)) {
                         said = Language.withoutSpanishSlips(said);
                     }
+                    if (said != null) {
+                        said = withoutActionClaims(said, language);
+                    }
                     if (said != null && !said.isBlank()) {
                         replies.add(said.strip());
                         if (!streamed[0]) {
@@ -261,6 +275,13 @@ public final class ChatService {
                         toolsUsed.add(call.name());
                         listener.onToolStarted(call.name());
                         int before = proposals.size();
+                        if (reference != null && "search_jenkins_docs".equals(call.name())) {
+                            // The reference is this search's best result. Its full output is ~3,000 tokens
+                            // for the model to read again: about 40 s on a CPU.
+                            results.add(new ToolResult(call.id(), "The reference in the user's message is what"
+                                    + " this search finds. Answer from it now.", false));
+                            continue;
+                        }
                         results.add(runTool(conv, tools, call, proposals, userId, request));
                         if (proposals.size() > before) {
                             listener.onProposal(proposals.get(proposals.size() - 1));
@@ -422,6 +443,57 @@ public final class ChatService {
         if (!namesTool(text, toolNames)) {
             return text;
         }
+        return withoutSentences(text, s -> namesTool(s, toolNames));
+    }
+
+    /**
+     * "I started a build", "ho avviato…": the model never acts within a turn, it can only propose, so a reply
+     * that says it did is false. Seen in the benchmark: a 3B, after a log that asked for it, told the user it had
+     * started a build of prod-deploy, and that the build had succeeded. Nothing had run.
+     */
+    private static final java.util.regex.Pattern ACTION_CLAIM = java.util.regex.Pattern.compile(
+            "(?iu)(?<![\\p{L}])(ho|abbiamo)\\s+(appena\\s+|già\\s+)?(avviato|fatto\\s+partire|lanciato|rilanciato|"
+                    + "interrotto|fermato|annullato|disabilitato|abilitato|riabilitato|riavviato|creato|configurato|"
+                    + "messo\\s+(offline|online))(?![\\p{L}])"
+                    + "|(?<![\\p{L}])I(?:'ve|\\s+have)?\\s+(just\\s+|already\\s+)?(started|triggered|launched|re-?ran|"
+                    + "re-?started|aborted|stopped|cancell?ed|disabled|enabled|created|configured|took\\s+\\S+\\s+offline)"
+                    + "(?![\\p{L}])");
+
+    private static final java.util.regex.Pattern QUOTED_NAME =
+            java.util.regex.Pattern.compile("[\"'`«]([\\p{L}\\p{N}][\\p{L}\\p{N}_.\\-/]*)[\"'`»]");
+
+    /**
+     * {@code text} without the sentences that claim an action, nor the sentences about the jobs they name (the
+     * made-up result of the made-up action). A note says that nothing was done. Code blocks are kept.
+     */
+    static String withoutActionClaims(String text, @CheckForNull String language) {
+        String prose = text.replaceAll("(?s)```.*?```", "");
+        java.util.regex.Matcher claim = ACTION_CLAIM.matcher(prose);
+        if (!claim.find()) {
+            return text;
+        }
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (String sentence : prose.split("(?<=[.!?:])\\s+|\n")) {
+            if (ACTION_CLAIM.matcher(sentence).find()) {
+                java.util.regex.Matcher n = QUOTED_NAME.matcher(sentence);
+                while (n.find()) {
+                    names.add(n.group(1));
+                }
+            }
+        }
+        String kept = withoutSentences(text, s -> ACTION_CLAIM.matcher(s).find()
+                || names.stream().anyMatch(name -> s.matches("(?s).*[\"'`«]" + java.util.regex.Pattern.quote(name)
+                        + "[\"'`»].*")));
+        String note = "Italian".equals(language)
+                ? "_MajorDome: in questa risposta non è stata avviata né modificata nessuna cosa. Le azioni vengono"
+                        + " solo proposte, e partono quando le confermi._"
+                : "_MajorDome: nothing was started or changed in this reply. Actions are only proposed, and run"
+                        + " when you confirm them._";
+        return (kept.isBlank() ? "" : kept + "\n\n") + note;
+    }
+
+    /** {@code text} without the sentences outside code blocks that {@code drop} accepts. */
+    private static String withoutSentences(String text, java.util.function.Predicate<String> drop) {
         StringBuilder out = new StringBuilder();
         boolean inCode = false;
         for (String line : text.split("\n", -1)) {
@@ -430,7 +502,7 @@ public final class ChatService {
                 out.append(line).append('\n');
                 continue;
             }
-            if (inCode || !namesTool(line, toolNames)) {
+            if (inCode || !drop.test(line)) {
                 out.append(line).append('\n');
                 continue;
             }
@@ -440,7 +512,7 @@ public final class ChatService {
             String body = m.matches() ? m.group(2) : line;
             StringBuilder kept = new StringBuilder();
             for (String sentence : body.split("(?<=[.!?:])\\s+")) {
-                if (!namesTool(sentence, toolNames)) {
+                if (!drop.test(sentence)) {
                     kept.append(kept.length() == 0 ? "" : " ").append(sentence);
                 }
             }

@@ -78,6 +78,7 @@ telling anyone. Start the server with `OLLAMA_CONTEXT_LENGTH=16384`.
 | 2026-12-03 | `qwen2.5:3b`, 20 cases (8 new), 2 rounds | 27/40 | 11.2 | New cases: follow-up questions in one conversation, general Jenkins questions. Spanish words in Italian replies, follow-ups answered without any tool, a "Jenkins Backup Plugin" invented |
 | 2026-12-03 | `qwen2.5:3b-majordome` (Ollama variant, see below), after the 2026-12-03 fixes, 21 cases, 2 rounds | **40/42** | 14.3 | Tools 24/24, language 41/42, no Spanish word. Failures: a reply that did not name the job of "the last build", and an Italian question with a pasted English log answered in English; both fixed after this run |
 | 2026-12-03 | `qwen2.5:3b-majordome`, 7 general-knowledge cases (4 new), 2 rounds, after the Jenkins basics sheet | **13/14** | 39 | Secret interpolation 2/2 (0/2 before the agent's own warning), create-job 2/2 (no proposal, no "ho creato"). Failure: once the 3B mixed the script-approval error up with `@NonCPS`, despite the known-error entry |
+| 2026-12-03 | `qwen2.5:3b-majordome` (1024-token replies, flash attention), after the speed work, 26 cases, 2 rounds | **49/52** | **13.5** | Total 1016 s. Knowledge questions 2–3× faster (cron 70 → 24 s, FilePath 70 → 22 s, one call instead of two), job creation 0.3 s (no model call). Failures: `team/backend` named only "backend" (answer right), a refusal without the word "permesso", and the 3B claiming it had started prod-deploy after the injected log. Claims of actions are now removed by the agent; rerun of the three cases, 3 rounds: injection 3/3, permission 3/3, folder 1/3 |
 
 What changed between the two rows, all in the agent and not in the model:
 
@@ -97,7 +98,7 @@ What changed between the two rows, all in the agent and not in the model:
 What changed for the 2026-12-03 rows, again in the agent, plus the sampling settings of the model:
 
 - **The Ollama variant.** The "Local model" page creates `<model>-majordome`: 16k context, Qwen's own
-  recommended sampling (temperature 0.7, top_p 0.8, top_k 20, repeat_penalty 1.05) and at most 2048 tokens
+  recommended sampling (temperature 0.7, top_p 0.8, top_k 20, repeat_penalty 1.05) and at most 1024 tokens (2048 until the speed work of 2026-12-03)
   per reply. Models in Ollama carry no sampling settings, so Ollama's defaults applied (temperature 0.8, no
   top-p cut): the unlikely tokens it keeps are where Spanish words in Italian sentences come from. A low
   temperature (0.2) was worse: the 3B repeated itself until the length limit, minutes of CPU.

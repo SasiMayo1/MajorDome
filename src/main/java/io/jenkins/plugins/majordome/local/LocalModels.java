@@ -157,6 +157,32 @@ public class LocalModels {
         MajorDomeConfiguration.get().setProvider(provider);
         AuditLog.get().append("local_model_selected", Jenkins.getAuthentication2().getName(),
                 Json.object().put("model", variant).put("ollama", ollama.getBaseUrl()));
+        keepLoaded();
+    }
+
+    /**
+     * Asks Ollama, in the background, to load the configured model and keep it loaded. Only for MajorDome's own
+     * variants: another OpenAI-compatible server is not Ollama. Failures are only logged.
+     */
+    public void keepLoaded() {
+        String model = configuredModel();
+        if (model == null || !(model.endsWith("-majordome") || model.endsWith(":majordome"))) {
+            return;
+        }
+        String url = configuredOllamaUrl();
+        executor.submit(() -> {
+            try {
+                new OllamaClient(url).keepLoaded(model);
+            } catch (Exception e) {
+                LOGGER.log(Level.INFO, "Could not preload " + model + " in Ollama at " + url, e);
+            }
+        });
+    }
+
+    /** At startup, so that the first question does not wait for the model to load. */
+    @hudson.init.Initializer(after = hudson.init.InitMilestone.JOB_CONFIG_ADAPTED)
+    public static void preloadAtStartup() {
+        get().keepLoaded();
     }
 
     /** Removes {@code model} and MajorDome's variant of it from Ollama. Administrators only. */

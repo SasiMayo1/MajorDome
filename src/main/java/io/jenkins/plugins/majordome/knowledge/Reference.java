@@ -176,6 +176,10 @@ public final class Reference {
                 .filter(d -> d.exact() || (!d.source().startsWith("Pipeline step") && d.score() >= threshold))
                 .limit(maxDocs)
                 .toList();
+        if (docs.stream().anyMatch(JenkinsDocs.Doc::exact)) {
+            // An exact answer is enough: every other guide is more text to read, ~13 ms a token on a CPU.
+            docs = docs.stream().filter(JenkinsDocs.Doc::exact).toList();
+        }
         if (docs.isEmpty()) {
             return null;
         }

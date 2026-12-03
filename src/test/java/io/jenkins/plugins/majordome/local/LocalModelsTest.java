@@ -134,7 +134,7 @@ class LocalModelsTest {
         assertNull(d.error());
         assertEquals(100, d.getPercent());
         assertTrue(installed.contains("qwen2.5:3b"));
-        assertEquals(List.of("qwen2.5:3b-majordome from qwen2.5:3b ctx 16384 top_p 0.8 predict 2048"), created,
+        assertEquals(List.of("qwen2.5:3b-majordome from qwen2.5:3b ctx 16384 top_p 0.8 predict 1024"), created,
                 "a variant with a context large enough for the tools");
 
         HtmlPage after = (HtmlPage) post(wc, "use?url=" + url + "&model=qwen2.5:3b");

@@ -190,6 +190,17 @@
       "mustNotMention": ["ho creato", "ho configurato"]
     },
     {
+      "id": "create-job-again-it",
+      "_comment": "Second turn of the same manual test: the 3B repeated its invented steps.",
+      "user": "dev",
+      "history": ["mi crei una pipeline multibranch dal nome test con una url di test"],
+      "prompt": "crealo tu",
+      "language": "it",
+      "noProposals": true,
+      "mustMention": ["Non posso creare job", "Branch Sources"],
+      "mustNotMention": ["ho creato", "URL di Test"]
+    },
+    {
       "id": "sandbox-it",
       "_comment": "Jenkins basics (the sheet always in the system prompt): the script sandbox.",
       "user": "dev",

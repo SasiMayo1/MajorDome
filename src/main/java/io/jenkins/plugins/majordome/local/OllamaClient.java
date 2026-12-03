@@ -100,7 +100,14 @@ public final class OllamaClient {
         }
     }
 
-    /** Creates {@code name} from {@code from} with a context of {@code contextLength} tokens. No new download. */
+    /**
+     * Loads {@code model} into memory and keeps it there until Ollama stops: the first question then does not
+     * wait for the load (about 20 s for a 3B on CPU), nor does one after a quiet hour.
+     */
+    public void keepLoaded(String model) throws IOException, InterruptedException {
+        send("POST", "/api/generate", Json.object().put("model", model).put("keep_alive", -1));
+    }
+
     /** Creates (or replaces) model {@code name}: {@code from} with these Ollama parameters. */
     public void createVariant(String name, String from, java.util.Map<String, Number> parameters)
             throws IOException, InterruptedException {

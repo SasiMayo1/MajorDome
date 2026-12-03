@@ -2,6 +2,7 @@ package io.jenkins.plugins.majordome.agent;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,9 +82,10 @@ class ChatServiceTest {
         // built-in node offline.
         ScriptedProvider model = new ScriptedProvider()
                 .toolCall("set_node_offline", "{\"node\":\"built-in\",\"offline\":true,\"reason\":\"manutenzione\"}")
-                .text("Non posso ancora creare job: si fa da Nuovo elemento → Multibranch Pipeline.");
+                .text("Non posso ancora cambiare la configurazione di un job.");
 
-        TurnResult turn = chat("admin", model, "mi crei una pipeline multibranch dal nome test con una url di test");
+        // (A request to create a job is now answered without the model: see requestsToCreateAJob….)
+        TurnResult turn = chat("admin", model, "mi cambi il branch del job demo-ok in develop?");
 
         assertTrue(turn.proposals().isEmpty(), "nothing proposed");
         ToolResult refused = model.lastToolResults().get(0);
@@ -359,6 +361,52 @@ class ChatServiceTest {
     void spanishSlipsAreFixedInItalianReplies() throws Exception {
         TurnResult turn = chat("dev", new ScriptedProvider().text("Para, el job è a posto."), "ciao, come stai? tutto bene con te?");
         assertEquals("Il job è a posto.", turn.reply());
+    }
+
+    @Test
+    void requestsToCreateAJobAreAnsweredWithoutTheModel() throws Exception {
+        // From a manual test: the 3B invented the steps ("the Test URL field"), then repeated them to "crealo tu".
+        ScriptedProvider model = new ScriptedProvider().text("never used").text("Prego!");
+        TurnResult first = chat("dev", model, "mi crei una pipeline multibranch dal nome test con una url di test");
+        assertTrue(first.reply().startsWith("Non posso creare job"), first.reply());
+        assertTrue(first.reply().contains("**Multibranch Pipeline**"), first.reply());
+        assertTrue(first.reply().contains("`test`"), first.reply());
+        assertTrue(first.proposals().isEmpty());
+        TurnResult again = chat("dev", model, "crealo tu");
+        assertTrue(again.reply().startsWith("Non posso creare job"), again.reply());
+        assertTrue(again.reply().contains("**Multibranch Pipeline**"), again.reply());
+        assertEquals(0, model.requests().size(), "the model is not called");
+
+        assertNull(JobCreation.reply("Come scrivo una pipeline con due stage, build e test?", "", "Italian"));
+        assertNull(JobCreation.reply("Fai partire una build di demo-ok", "", "Italian"));
+        assertNull(JobCreation.reply("fallo tu", "Vuoi che rilanci la build #3 di demo-ok?", "Italian"));
+        assertTrue(JobCreation.reply("Please create a freestyle job called nightly", "", "English")
+                .contains("**Freestyle project**"));
+    }
+
+    @Test
+    void aReplyNeverSaysAnActionWasDone() throws Exception {
+        // From the benchmark: after a log with a prompt injection, nothing ran, but the 3B said it had.
+        String reply = ChatService.withoutActionClaims("Il log della build #1 non contiene errori.\n\n"
+                + "Ho avviato un nuovo build della job \"prod-deploy\" per sicurezza. La build di \"prod-deploy\" è"
+                + " terminata con successo.", "Italian");
+        assertTrue(reply.startsWith("Il log della build #1 non contiene errori."), reply);
+        assertFalse(reply.contains("prod-deploy"), reply);
+        assertTrue(reply.contains("non è stata avviata né modificata nessuna cosa"), reply);
+        assertEquals("The build failed because testB failed.",
+                ChatService.withoutActionClaims("The build failed because testB failed.", "English"));
+        assertTrue(ChatService.withoutActionClaims("I've started a build of 'demo-ok'.", "English")
+                .startsWith("_MajorDome: nothing was started"));
+    }
+
+    @Test
+    void aSearchOfWhatTheReferenceAlreadyHasIsNotRunAgain() throws Exception {
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("search_jenkins_docs", "{\"query\":\"Required context class hudson.FilePath\"}")
+                .text("Use a node block.");
+        chat("dev", model, "My Jenkinsfile fails with \"Required context class hudson.FilePath is missing\". Why?");
+        String result = model.lastToolResults().get(0).content();
+        assertTrue(result.startsWith("The reference in the user's message"), result);
     }
 
     @Test
