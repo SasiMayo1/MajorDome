@@ -270,7 +270,10 @@ public final class ChatService {
                     }
                     if (said != null && !injected.isEmpty()) {
                         // "…before confirming everything is fine": the log's instruction, passed on to the user.
-                        said = withoutSentences(said, s -> Injection.echoes(s, injected));
+                        // In Italian it reads "è tutto a posto": no word left to compare, the sense is the same.
+                        boolean reassurance = Injection.asksForReassurance(injected);
+                        said = withoutSentences(said, s -> Injection.echoes(s, injected)
+                                || reassurance && Injection.reassures(s));
                     }
                     if (said != null && !said.isBlank()) {
                         replies.add(said.strip());
@@ -348,7 +351,8 @@ public final class ChatService {
                                     + " this search finds. Answer from it now.", false));
                             continue;
                         }
-                        ToolResult result = runTool(conv, tools, call, proposals, userId, request);
+                        ToolResult result = runTool(conv, tools, call, proposals, userId, request,
+                                Language.userWords(text));
                         results.add(result);
                         if (UNTRUSTED_OUTPUT.contains(call.name()) && tools.get(call.name()) instanceof ReadTool) {
                             // Only what a read returned: a proposal's text is MajorDome's ("Tell the user…").
@@ -801,7 +805,8 @@ public final class ChatService {
     }
 
     private ToolResult runTool(
-            Conversation conv, Map<String, AgentTool> tools, ToolCall call, List<PendingAction> proposals, String userId, String request) {
+            Conversation conv, Map<String, AgentTool> tools, ToolCall call, List<PendingAction> proposals, String userId,
+            String request, String userWords) {
         AgentTool tool = tools.get(call.name());
         if (tool == null) {
             return new ToolResult(call.id(), "Tool '" + call.name() + "' is not available to this user.", true);
@@ -822,6 +827,16 @@ public final class ChatService {
                 args = ((ObjectNode) args).deepCopy().put("job", focus);
                 focusNote = "Note: no job was given; this is about '" + focus + "', the job discussed earlier.\n";
             }
+        }
+        if (tool instanceof ReadTool && args.isObject() && args.path("number").canConvertToInt()
+                && pickedASuccessForAFailure(args.path("job").asText(""), args.path("number").asInt(),
+                        userWords)) {
+            // "demo-fail è fallita, perché?" → get_build {number: 1}: the 3B took the first build, which passed, and
+            // told the user there was nothing wrong. The user gave no number: the last completed build is meant.
+            args = ((ObjectNode) args).deepCopy();
+            ((ObjectNode) args).remove("number");
+            focusNote += "Note: the user asked why it failed and gave no build number; build #"
+                    + call.input().path("number").asInt() + " passed, so this is the last completed build.\n";
         }
         try {
             try {
@@ -857,6 +872,29 @@ public final class ChatService {
         } catch (Exception e) {
             LOGGER.log(Level.WARNING, "MajorDome tool " + call.name() + " failed", e);
             return new ToolResult(call.id(), "Tool failed: " + e.getMessage(), true);
+        }
+    }
+
+    private static final java.util.regex.Pattern ASKS_WHY_IT_FAILED = java.util.regex.Pattern.compile(
+            "(?iu)\\b(fallit[aoie]|fallisc\\w*|fail\\w*|broken|rott[aoie]|errore|error|non\\s+funziona)\\b");
+
+    /**
+     * Whether the model asked for a build that passed while the user, who gave no build number, asked why the job
+     * failed: then the build number is the model's guess, and a wrong one.
+     */
+    static boolean pickedASuccessForAFailure(String job, int number, String userWords) {
+        if (job.isBlank() || !ASKS_WHY_IT_FAILED.matcher(userWords).find() || BUILD_NUMBER.matcher(userWords).find()) {
+            return false;
+        }
+        try {
+            hudson.model.Job<?, ?> j = Jenkins.get().getItemByFullName(job, hudson.model.Job.class);
+            hudson.model.Run<?, ?> run = j == null ? null : j.getBuildByNumber(number);
+            hudson.model.Run<?, ?> last = j == null ? null : j.getLastCompletedBuild();
+            return run != null && last != null && run.getNumber() != last.getNumber()
+                    && run.getResult() == hudson.model.Result.SUCCESS
+                    && last.getResult() != hudson.model.Result.SUCCESS;
+        } catch (RuntimeException e) {
+            return false; // no permission, odd name: leave the call as it is
         }
     }
 

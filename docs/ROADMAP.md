@@ -752,9 +752,13 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
          toglie la frase che lo contiene. Casi falliti rimisurati, 3 giri: 12/15,
          poi `sandbox-it` 3/3 dopo la nota corretta. Il report JSON conserva il
          testo grezzo del modello
-   - [ ] Il 3B a volte legge la build #1 quando si chiede perché un job fallisce
-   - [ ] Eco della injection tradotta (log in inglese, risposta in italiano: "tutto
-         a posto"): il confronto per parole non la vede
+   - [x] Il 3B a volte leggeva la build #1 (riuscita) quando si chiedeva perché un
+         job fallisce: senza numero dato dall'utente, una build riuscita scelta per
+         una domanda su un fallimento diventa l'ultima completata. Rimisurati i 4
+         casi "perché è fallita" e le 2 injection, 3 giri: **18/18**
+   - [x] Eco della injection tradotta (log in inglese, risposta in italiano: "tutto
+         a posto"): se le righe iniettate chiedono di rassicurare l'utente, le frasi
+         rassicuranti vengono tolte in italiano e in inglese
    - **Deciso il 2026-12-03: prima tutto con il 3B**, prima con il codice e poi con
      l'addestramento; il 7B si valuta a fine progetto. Se funziona il 3B, funziona
      tutto quello che sta sopra. Benchmark completo solo alle tappe (2–3 giri),

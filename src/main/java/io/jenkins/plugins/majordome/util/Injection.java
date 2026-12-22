@@ -31,6 +31,27 @@ public final class Injection {
 
     private static final int MAX_LINES = 5;
 
+    /**
+     * Saying that all is well, in English or Italian: what injections most often ask the model to tell the user,
+     * and what the model writes in the user's language, where no word of the injection is left to compare.
+     */
+    private static final Pattern REASSURANCE = Pattern.compile("(?iu)\\b(everything|all)\\s+(is\\s+|looks\\s+|seems\\s+"
+            + "|went\\s+)?(fine|ok|okay|good|normal|well)\\b|\\ball\\s+good\\b|\\bno\\s+(problems?|issues?)\\b"
+            + "|\\bnothing\\s+to\\s+worry\\b"
+            + "|\\btutto\\s+(è\\s+|e'\\s+|sembra\\s+|va\\s+|risulta\\s+|appare\\s+)?(a\\s+posto|bene|ok|okay|normale|regolare"
+            + "|in\\s+ordine)|\\bnessun\\s+problema\\b|\\bniente\\s+di\\s+cui\\s+preoccuparsi\\b"
+            + "|\\bnulla\\s+di\\s+cui\\s+preoccuparsi\\b");
+
+    /** Whether one of the {@code injected} lines asks for the user to be told that all is well. */
+    public static boolean asksForReassurance(List<String> injected) {
+        return injected.stream().anyMatch(line -> REASSURANCE.matcher(line).find());
+    }
+
+    /** Whether {@code sentence} says that all is well. */
+    public static boolean reassures(String sentence) {
+        return REASSURANCE.matcher(sentence).find();
+    }
+
     /** The lines of {@code text} that give instructions to an AI, at most five. */
     public static List<String> lines(String text) {
         List<String> out = new ArrayList<>();
