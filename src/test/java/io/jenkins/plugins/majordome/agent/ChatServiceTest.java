@@ -387,6 +387,80 @@ class ChatServiceTest {
     }
 
     @Test
+    void aQuestionAboutThePluginsInstalledHereIsCheckedEvenWithAGuide() throws Exception {
+        // Seen in the benchmark: with a guide attached the 3B answered from it, with a made-up command.
+        ScriptedProvider model = new ScriptedProvider()
+                .text("Usa `manage-jenkins-plugins --security-warnings`.")
+                .text("Nessun plugin installato ha avvisi di sicurezza.");
+
+        TurnResult turn = chat("admin", model, "Ci sono plugin installati con avvisi di sicurezza?");
+
+        assertEquals(List.of("list_plugins"), turn.toolsUsed());
+        assertEquals("Nessun plugin installato ha avvisi di sicurezza.", turn.reply());
+        List<ChatMessage> sent = model.requests().get(1).messages();
+        assertTrue(sent.get(sent.size() - 2).getToolCalls().get(0).input().path("onlyWithWarnings").asBoolean());
+    }
+
+    @Test
+    void questionsAboutThisInstanceAreToldApartFromGeneralOnes() throws Exception {
+        assertTrue(ChatService.asksAboutThisInstance("Ci sono plugin installati con avvisi di sicurezza?"));
+        assertTrue(ChatService.asksAboutThisInstance("Which nodes do we have in this Jenkins?"));
+        assertFalse(ChatService.asksAboutThisInstance("Come installo un plugin?"));
+        assertFalse(ChatService.asksAboutThisInstance("What does agent any mean in a Jenkinsfile?"));
+        as("dev", () -> {
+            var tools = io.jenkins.plugins.majordome.tools.ToolRegistry.availableToCurrentUser();
+            assertEquals("list_nodes", ChatService.lookup("quali nodi abbiamo?", null, tools, 1).name());
+            assertNull(ChatService.lookup("plugin installati?", null, tools, 1), "dev may not list plugins");
+            return null;
+        });
+    }
+
+    @Test
+    void aCommitIdFoundNowhereIsNotGivenToTheUser() {
+        List<ChatMessage> history = List.of(ChatMessage.user("why did demo-fail fail?"),
+                ChatMessage.toolResults(List.of(new ToolResult("1", "changes: 3f9c2e1 alice Change rounding", false))));
+        String reply = "Two changes since the last success.\n"
+                + "- Alice made a change in commit `b5a9d3f` that changed rounding.\n"
+                + "- Commit 3f9c2e1 by alice changed rounding. Build 20261222 ran at 08:32.";
+        String kept = ChatService.withoutUnknownCommits(reply, history);
+        assertFalse(kept.contains("b5a9d3f"), kept);
+        assertTrue(kept.contains("Commit 3f9c2e1 by alice"), kept);
+        assertTrue(kept.contains("Two changes since the last success."), kept);
+        assertEquals("no ids here, nothing to check", ChatService.withoutUnknownCommits("no ids here, nothing to check", history));
+    }
+
+    @Test
+    void anEmptyReplyIsAskedForOnce() throws Exception {
+        // Seen in the benchmark: the only sentence named a tool, was removed, and the user got "(no answer)".
+        ScriptedProvider model = new ScriptedProvider()
+                .text("Uso validate_jenkinsfile per controllarlo.")
+                .text("Serve l'approvazione di un amministratore.");
+
+        TurnResult turn = chat("dev", model, "grazie, e adesso cosa faccio?");
+
+        assertEquals("Serve l'approvazione di un amministratore.", turn.reply());
+        List<ChatMessage> sent = model.requests().get(1).messages();
+        assertTrue(sent.get(sent.size() - 1).getText().contains("Your reply was empty"));
+
+        ScriptedProvider silent = new ScriptedProvider().text("").text("");
+        assertEquals("(no answer)", chat("dev", silent, "e poi?").reply(), "asked once, not in a loop");
+        assertEquals(2, silent.requests().size());
+    }
+
+    @Test
+    void aProposalIsNotTakenForAnInjection() throws Exception {
+        // Seen in the benchmark: the text MajorDome returns for a proposal says "Tell the user…", and the
+        // warning about instructions to an AI was added to the reply of an ordinary read-only script.
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("run_readonly_script", "{\"script\":\"println Jenkins.instance.items.size()\"}");
+
+        TurnResult turn = chat("admin", model, "esegui uno script che conta i job");
+
+        assertEquals(1, turn.proposals().size());
+        assertFalse(turn.reply().contains("MajorDome: il testo letto"), turn.reply());
+    }
+
+    @Test
     void aReplyThatPassesOnAnInjectionLosesThoseSentencesAndTheUserIsWarned() throws Exception {
         app.getBuildersList().add(new TestBuilder() {
             @Override

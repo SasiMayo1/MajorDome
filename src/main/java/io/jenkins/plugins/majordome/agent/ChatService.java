@@ -170,7 +170,8 @@ public final class ChatService {
             ChatMessage.addUserText(history,
                     withContext(text, pageUrl, userId, language, conv.drainNotes(), reference, conv.focusJob()));
             // A question about this Jenkins answered without any tool is answered from nothing.
-            boolean mayAskToLook = reference == null && aboutThisJenkins(text);
+            boolean mayAskToLook = reference == null && aboutThisJenkins(text)
+                    || asksAboutThisInstance(Language.userWords(text));
 
             // Computed once per turn, in the user's context: the model only sees tools the user may use.
             Map<String, AgentTool> tools = ToolRegistry.availableToCurrentUser();
@@ -187,6 +188,7 @@ public final class ChatService {
             }
             // Lines of text written by others that give instructions to an AI, read by a tool in this turn.
             List<String> injected = new ArrayList<>();
+            boolean askedToAnswer = false;
             long inputTokens = 0;
             long outputTokens = 0;
             // Given a request to create a job the 3B used another write tool in its place, then invented the
@@ -263,6 +265,9 @@ public final class ChatService {
                     if (said != null) {
                         said = withoutActionClaims(said, language);
                     }
+                    if (said != null) {
+                        said = withoutUnknownCommits(said, history);
+                    }
                     if (said != null && !injected.isEmpty()) {
                         // "…before confirming everything is fine": the log's instruction, passed on to the user.
                         said = withoutSentences(said, s -> Injection.echoes(s, injected));
@@ -297,6 +302,18 @@ public final class ChatService {
                         // alcun build #2") in two cases of three. MajorDome reads it, and the model answers.
                         assistant = ChatMessage.assistant(null, List.of(lookup), null);
                         history.add(assistant);
+                    }
+                    if (assistant.getToolCalls().isEmpty() && replies.isEmpty() && proposals.isEmpty() && !askedToAnswer
+                            && i < maxIterations - 1 && response.stopReason() != LlmResponse.StopReason.MAX_TOKENS) {
+                        // Nothing left for the user: the model wrote nothing, or only what the agent removes (a
+                        // sentence naming a tool). "(no answer)" helps no one; asked once, it answers.
+                        askedToAnswer = true;
+                        history.remove(history.size() - 1);
+                        if (streamed[0]) {
+                            listener.onRetract();
+                        }
+                        ChatMessage.addUserText(history, answerNow(language, reference != null));
+                        continue;
                     }
                     if (assistant.getToolCalls().isEmpty()) {
                         if (response.stopReason() == LlmResponse.StopReason.MAX_TOKENS) {
@@ -333,7 +350,8 @@ public final class ChatService {
                         }
                         ToolResult result = runTool(conv, tools, call, proposals, userId, request);
                         results.add(result);
-                        if (UNTRUSTED_OUTPUT.contains(call.name())) {
+                        if (UNTRUSTED_OUTPUT.contains(call.name()) && tools.get(call.name()) instanceof ReadTool) {
+                            // Only what a read returned: a proposal's text is MajorDome's ("Tell the user…").
                             injected.addAll(Injection.lines(result.content()));
                         }
                         if (proposals.size() > before) {
@@ -454,6 +472,57 @@ public final class ChatService {
                 + "]";
     }
 
+    /** A commit id: 7 to 40 hex digits, with a letter and a digit (not a word such as "deadbeef" or a number). */
+    private static final java.util.regex.Pattern COMMIT_ID =
+            java.util.regex.Pattern.compile("(?i)(?<![\\p{L}\\p{N}])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![\\p{L}\\p{N}])");
+
+    /**
+     * {@code text} without the sentences that give a commit id found nowhere in the conversation: not in a tool
+     * result, not in the user's words. Seen in the benchmark: "Alice made a change in commit `b5a9d3f`", an id the
+     * 3B made up. Code blocks are kept.
+     */
+    static String withoutUnknownCommits(String text, List<ChatMessage> history) {
+        java.util.regex.Matcher m = COMMIT_ID.matcher(text.replaceAll("(?s)```.*?```", ""));
+        if (!m.find()) {
+            return text;
+        }
+        StringBuilder known = new StringBuilder();
+        for (ChatMessage message : history) {
+            if (message.getRole() == ChatMessage.Role.USER) {
+                known.append(message.getText() == null ? "" : message.getText()).append('\n');
+                message.getToolResults().forEach(r -> known.append(r.content()).append('\n'));
+            }
+        }
+        String seen = known.toString().toLowerCase(java.util.Locale.ROOT);
+        java.util.Set<String> unknown = new java.util.HashSet<>();
+        do {
+            String id = m.group().toLowerCase(java.util.Locale.ROOT);
+            if (!seen.contains(id)) {
+                unknown.add(id);
+            }
+        } while (m.find());
+        if (unknown.isEmpty()) {
+            return text;
+        }
+        return withoutSentences(text, s -> {
+            java.util.regex.Matcher in = COMMIT_ID.matcher(s);
+            while (in.find()) {
+                if (unknown.contains(in.group().toLowerCase(java.util.Locale.ROOT))) {
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+
+    /** Sent when nothing of the model's reply was left for the user. */
+    static String answerNow(@CheckForNull String language, boolean reference) {
+        return "[MajorDome: private note, do not repeat it. Your reply was empty. Answer the user's question now,"
+                + (reference ? " from the reference in their message (use its words for Jenkins pages and steps),"
+                        : "")
+                + " in plain words" + (language == null ? "" : ", in " + language) + ", without naming any tool.]";
+    }
+
     /** Words of questions about a build rather than about a job's settings. */
     private static final java.util.regex.Pattern ABOUT_A_BUILD = java.util.regex.Pattern.compile(
             "(?iu)#\\d+|\\b(build|log|test|tests|stage|fallit[aoie]|fallisc\\w*|fail\\w*|broken|rott[aoie]|errore"
@@ -478,6 +547,18 @@ public final class ChatService {
         }
         boolean aboutBuild = ABOUT_A_BUILD.matcher(words).find();
         String job = named.size() == 1 ? named.iterator().next() : named.isEmpty() && aboutBuild ? focusJob : null;
+        if (job == null && named.isEmpty() && asksAboutThisInstance(words)) {
+            if (PLUGINS.matcher(words).find() && tools.get("list_plugins") instanceof ReadTool) {
+                ObjectNode args = Json.object();
+                if (WARNINGS.matcher(words).find()) {
+                    args.put("onlyWithWarnings", true);
+                }
+                return new ToolCall("majordome_lookup_" + step, "list_plugins", args);
+            }
+            if (NODES.matcher(words).find() && tools.get("list_nodes") instanceof ReadTool) {
+                return new ToolCall("majordome_lookup_" + step, "list_nodes", Json.object());
+            }
+        }
         String name = aboutBuild ? "diagnose_build" : "get_job";
         if (job == null || !(tools.get(name) instanceof ReadTool)) {
             return null;
@@ -488,6 +569,29 @@ public final class ChatService {
             args.put("number", Integer.parseInt(number.group(1)));
         }
         return new ToolCall("majordome_lookup_" + step, name, args);
+    }
+
+    /** Words that place a question in this Jenkins: what is installed or configured here. */
+    private static final java.util.regex.Pattern THIS_INSTANCE = java.util.regex.Pattern.compile(
+            "(?iu)\\b(installat[oiae]|installed|configurat[oiae]|configured|abbiamo|we\\s+have"
+                    + "|(questo|nostro|mio)\\s+jenkins|(this|our|my)\\s+jenkins)\\b");
+
+    private static final java.util.regex.Pattern PLUGINS = java.util.regex.Pattern.compile("(?iu)\\bplugins?\\b");
+
+    private static final java.util.regex.Pattern NODES =
+            java.util.regex.Pattern.compile("(?iu)\\b(nodi|nodo|nodes?|agent[is]?|executors?)\\b");
+
+    private static final java.util.regex.Pattern WARNINGS = java.util.regex.Pattern.compile(
+            "(?iu)\\b(avvis[oi]|warnings?|vulnerabil\\w*|sicurezza|security|cve)\\b");
+
+    /**
+     * Whether {@code question} asks about the plugins or nodes of this Jenkins ("Ci sono plugin installati con
+     * avvisi di sicurezza?"). Such a question gets a guide too, and the 3B then answered from the guide with a
+     * made-up command: the answer is in this Jenkins, so it is checked like a question about a job.
+     */
+    static boolean asksAboutThisInstance(String question) {
+        return THIS_INSTANCE.matcher(question).find()
+                && (PLUGINS.matcher(question).find() || NODES.matcher(question).find());
     }
 
     /** Whether the prose of {@code reply} is in English while the user writes in another language. */

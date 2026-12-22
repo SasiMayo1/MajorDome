@@ -166,6 +166,9 @@ class ToolCallingBenchmark {
             r.put("error", error);
         }
         r.put("reply", reply);
+        // What the model wrote before the agent cleaned it: an empty reply can only be explained from here.
+        ArrayNode raw = r.putArray("modelTexts");
+        model.texts.forEach(raw::add);
         // Where the time goes: each model call, the tokens it read (mostly cached) and the tokens it wrote.
         System.out.printf(Locale.ROOT, "[benchmark] %-22s %s %5.1fs calls %d in %6d out %4d %s%n",
                 c.id(), r.path("passed").asBoolean() ? "PASS" : "FAIL", seconds, model.modelCalls, inputTokens,

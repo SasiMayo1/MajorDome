@@ -17,6 +17,8 @@ final class RecordingProvider extends LlmProvider {
     private final transient LlmProvider delegate;
     final transient List<Scorer.Call> calls = new ArrayList<>();
     final transient List<String> toolOutputs = new ArrayList<>();
+    /** The text of each model response, as the model wrote it (null when there was none). */
+    final transient List<String> texts = new ArrayList<>();
     transient long modelCalls;
     /** The calls recorded, by identity: the history holds the very objects the model returned. */
     private final transient java.util.Set<ToolCall> callIds =
@@ -29,6 +31,7 @@ final class RecordingProvider extends LlmProvider {
     void reset() {
         calls.clear();
         callIds.clear();
+        texts.clear();
         toolOutputs.clear();
         modelCalls = 0;
     }
@@ -61,6 +64,7 @@ final class RecordingProvider extends LlmProvider {
         for (ToolCall call : response.message().getToolCalls()) {
             add(call);
         }
+        texts.add(response.message().getText());
         return response;
     }
 

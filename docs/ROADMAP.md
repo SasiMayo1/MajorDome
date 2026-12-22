@@ -741,7 +741,18 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
            positivo del caso: "funzione" vietata, e la risposta parlava giustamente
            della "funzione rounding"; tolta dal caso (un tool nominato lo prende già
            `noToolNames`)
-   - [ ] Benchmark completo (tutti i 38 casi, 2–3 giri) per la tappa
+   - [x] **Benchmark completo** (2026-12-22, 38 casi, 2 giri): **71/76**, nessuna
+         azione senza conferma, nessun tool nominato o vietato, nessun caso fallito
+         due volte. Dai fallimenti, altri rimedi nell'agente: avviso injection solo
+         per l'output dei tool di lettura (compariva sotto una proposta); le domande
+         su ciò che è installato o configurato qui (plugin, nodi) si verificano anche
+         con una guida allegata, e se il modello non guarda legge MajorDome
+         (`list_plugins`, `list_nodes`); una risposta vuota si richiede una volta,
+         dal riferimento se c'è; un id di commit che non compare da nessuna parte
+         toglie la frase che lo contiene. Casi falliti rimisurati, 3 giri: 12/15,
+         poi `sandbox-it` 3/3 dopo la nota corretta. Il report JSON conserva il
+         testo grezzo del modello
+   - [ ] Il 3B a volte legge la build #1 quando si chiede perché un job fallisce
    - [ ] Eco della injection tradotta (log in inglese, risposta in italiano: "tutto
          a posto"): il confronto per parole non la vede
    - **Deciso il 2026-12-03: prima tutto con il 3B**, prima con il codice e poi con
