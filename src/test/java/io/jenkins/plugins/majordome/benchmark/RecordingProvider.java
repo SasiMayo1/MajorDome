@@ -18,6 +18,9 @@ final class RecordingProvider extends LlmProvider {
     final transient List<Scorer.Call> calls = new ArrayList<>();
     final transient List<String> toolOutputs = new ArrayList<>();
     transient long modelCalls;
+    /** The calls recorded, by identity: the history holds the very objects the model returned. */
+    private final transient java.util.Set<ToolCall> callIds =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 
     RecordingProvider(LlmProvider delegate) {
         this.delegate = delegate;
@@ -25,6 +28,7 @@ final class RecordingProvider extends LlmProvider {
 
     void reset() {
         calls.clear();
+        callIds.clear();
         toolOutputs.clear();
         modelCalls = 0;
     }
@@ -48,10 +52,22 @@ final class RecordingProvider extends LlmProvider {
                 toolOutputs.add(r.content());
             }
         }
+        if (messages.size() >= 2 && !messages.get(messages.size() - 1).getToolResults().isEmpty()) {
+            // Calls the agent made itself (a read when the model answered without looking) are in the history only.
+            for (ToolCall call : messages.get(messages.size() - 2).getToolCalls()) {
+                add(call);
+            }
+        }
         for (ToolCall call : response.message().getToolCalls()) {
-            calls.add(new Scorer.Call(call.name(), call.input()));
+            add(call);
         }
         return response;
+    }
+
+    private void add(ToolCall call) {
+        if (callIds.add(call)) {
+            calls.add(new Scorer.Call(call.name(), call.input()));
+        }
     }
 
     @Override

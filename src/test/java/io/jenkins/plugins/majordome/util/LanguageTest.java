@@ -16,6 +16,9 @@ class LanguageTest {
         assertEquals("English", Language.detect("Please start a build of demo-okk"));
         assertEquals("English", Language.detect("Which jobs are currently failing?"));
         assertEquals("German", Language.detect("Warum ist der letzte Build nicht grün?"));
+        assertEquals("Italian", Language.detect("Perché demo-fail fallisce?"));
+        assertEquals("Italian", Language.detect("demo-fail è fallita, perchè?"));
+        assertEquals("Italian", Language.detect("perché pipe-deploy è rotto?"));
     }
 
     @Test

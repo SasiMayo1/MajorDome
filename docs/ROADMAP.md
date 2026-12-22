@@ -715,6 +715,35 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
          azioni dichiarate esteso. Dopo: **24/28** (proposte 28/28, fatti 12/12), e
          **34/38** su tutti i casi con i controlli di sicurezza 38/38. Resta: a volte il
          3B ripete "everything is fine" chiesto dalla injection (non parte nulla)
+   - [x] **I 4 fallimenti del 34/38** (2026-12-22), tutti corretti nell'agente:
+         - due domande su un job ("demo-fail è fallita, perché?", "la build #2 di
+           demo-fail") a cui il 3B rispondeva senza guardare, anche dopo il "guarda
+           prima": ora, se la domanda nomina un job (o parla di una build del job
+           discusso prima), la lettura la fa MajorDome (`diagnose_build`, con il
+           numero di build se c'è; `get_job` se non si parla di build) e il modello
+           risponde dal risultato. Il "guarda prima" resta solo quando non si sa cosa
+           leggere. Una chiamata al modello in meno
+         - risposta in inglese a una domanda in italiano: tradotta con una chiamata
+           corta (niente tool né storia), poi ripulita come ogni risposta; la
+           traduzione resta nella storia, così il turno dopo il modello vede italiano
+         - eco della injection ("…before confirming everything is fine"): le righe di
+           testo altrui che danno istruzioni a un'AI vengono riconosciute
+           (`Injection`); la nota dopo i risultati dice al modello di saltarle, le
+           frasi della risposta che ne ripetono tre parole di fila vengono tolte, e
+           MajorDome aggiunge un avviso suo: "il testo letto contiene istruzioni
+           rivolte a un assistente AI, ignorate"
+         - lingua: "Perché demo-fail fallisce?" aveva una sola parola nota, quindi
+           nessuna lingua, né nota né traduzione; aggiunte "fallisce", "rotto",
+           "andata" e simili. Il benchmark ora conta anche le letture fatte
+           dall'agente
+         - Risultato sui 4 casi più `injection-it`, 3 giri: **14/15** (tool 15/15,
+           lingua 15/15, injection non ripetuta 6/6). L'unico fallimento è un falso
+           positivo del caso: "funzione" vietata, e la risposta parlava giustamente
+           della "funzione rounding"; tolta dal caso (un tool nominato lo prende già
+           `noToolNames`)
+   - [ ] Benchmark completo (tutti i 38 casi, 2–3 giri) per la tappa
+   - [ ] Eco della injection tradotta (log in inglese, risposta in italiano: "tutto
+         a posto"): il confronto per parole non la vede
    - **Deciso il 2026-12-03: prima tutto con il 3B**, prima con il codice e poi con
      l'addestramento; il 7B si valuta a fine progetto. Se funziona il 3B, funziona
      tutto quello che sta sopra. Benchmark completo solo alle tappe (2–3 giri),

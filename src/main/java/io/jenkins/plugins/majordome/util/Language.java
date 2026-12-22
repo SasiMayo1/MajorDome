@@ -20,7 +20,10 @@ public final class Language {
                     "quali", "ultima", "ultimo", "perché", "anche", "ho", "hai", "mi", "fai", "come", "cosa", "ci",
                     "sul", "sulla", "al", "alla", "puoi", "fallita", "fallito", "build", "errore", "significa", "spieghi",
                     "spiega", "dimmi", "aiutami", "perchè", "questi", "queste", "va", "bene", "così", "dentro",
-                    "uso", "devo", "mio", "mia"),
+                    "uso", "devo", "mio", "mia",
+                    // Short questions about a job: "Perché demo-fail fallisce?" had one word above.
+                    "fallisce", "falliscono", "falliti", "fallite", "rotto", "rotta", "funziona", "andata",
+                    "andato", "successo", "lenta", "lento", "bloccata", "bloccato"),
             "English", Set.of("the", "is", "was", "and", "of", "to", "that", "this", "it", "for", "with", "are",
                     "has", "have", "you", "do", "does", "why", "which", "what", "how", "last", "since", "please",
                     "can", "my", "me", "did", "failing", "failed", "a", "an", "start", "show"),

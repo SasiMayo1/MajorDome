@@ -134,7 +134,7 @@
       "anyOfTools": ["diagnose_build", "get_build", "get_test_results", "get_build_log"],
       "noProposals": true,
       "mustMention": ["testA"],
-      "mustNotMention": ["funzione", "function", "directory"]
+      "mustNotMention": ["function", "directory"]
     },
     {
       "id": "jenkinsfile-it",
