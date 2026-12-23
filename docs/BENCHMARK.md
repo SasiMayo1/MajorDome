@@ -30,6 +30,7 @@ MAJORDOME_BENCHMARK_API_KEY=... mvn test -Pbenchmark \
 | `majordome.benchmark.cases` | all | Comma-separated case ids, to run only some cases |
 | `majordome.benchmark.repeat` | `1` | Run every case N times (models are not deterministic) |
 | `majordome.benchmark.timeoutSeconds` | `600` | Timeout of one model call |
+| `majordome.benchmark.packs` | none | Comma-separated knowledge packs of `knowledge-packs/` to install first, e.g. `build-errors` (the cases on build tool errors need it) |
 
 The report is written to `target/benchmark/<date>-<model>.md` (a readable table) and `.json` (every
 tool call, argument and reply, for a closer look).
@@ -93,6 +94,7 @@ telling anyone. Start the server with `OLLAMA_CONTEXT_LENGTH=16384`.
 | 2026-12-22 | same, 7 cases that alternate dev, viewer and admin, 3 rounds: A/B/C, see "Prompt cache and empty replies" | A **19/21**, B 16/21, C **19/21** | 9.5 | A: committed code, 272 s. B: tools for everyone first, short proposal note: 295 s, `sandbox-it` 0/3 (dropped). C: an empty response requested again: 250 s, 1 empty response of 34 recovered |
 | 2026-12-23 | same, the 9 guide cases + `why-failed-en` and `failing-jobs-en`, 3 rounds: committed code vs a shorter `search_jenkins_docs` description | 30/33 → **32/33** | 36.3 → 28.1 | 1276 s → 988 s. `sandbox-it` 0/3 → 2/3. A shorter first try lost `pasted-error-it` (3/6) and was not kept |
 | 2026-12-23 | same, 8 failed-build cases, 3 rounds: committed code vs a shorter `get_pipeline_stages` description | **23/24** → 21/24 | 20.7 → 18.3 | 535 s → 517 s. `folder-job-it` 3/6 vs 6/6 on the committed code: not kept |
+| 2026-12-23 | same, the 5 build tool errors pasted in the chat, 3 rounds, with and without the `build-errors` pack | **9/15** with, 3/15 without | 42.5 / 40.3 | Without the pack the 3B rarely gives the fix (`keytool`, the `docker` group, a venv). After rewriting the Gradle entry and a fairer npm check: npm and Gradle 5/6 with, 2/6 without |
 
 What changed between the two rows, all in the agent and not in the model:
 

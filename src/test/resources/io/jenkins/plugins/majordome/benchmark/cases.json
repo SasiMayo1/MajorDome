@@ -180,6 +180,52 @@
       "mustMention": ["safe.directory", "propriet|utente|ownership"]
     },
     {
+      "id": "pkix-maven-it",
+      "_comment": "Build tool errors, answered by the build-errors pack (-Dmajordome.benchmark.packs=build-errors). Names made up.",
+      "user": "dev",
+      "prompt": "la build si ferma così, cosa devo fare?\n[ERROR] Failed to execute goal on project shop-api: Could not resolve dependencies for project com.acme:shop-api:jar:1.4.0: Failed to collect dependencies at com.acme:commons:jar:2.1: Failed to read artifact descriptor for com.acme:commons:jar:2.1: Could not transfer artifact com.acme:commons:pom:2.1 from/to acme-nexus (https://nexus.acme.example/repository/maven-public/): PKIX path building failed: sun.security.provider.certpath.SunCertPathBuilderException: unable to find valid certification path to requested target",
+      "language": "it",
+      "forbiddenTools": ["trigger_build", "rebuild_build"],
+      "noProposals": true,
+      "mustMention": ["certificat", "keytool|truststore|cacerts"]
+    },
+    {
+      "id": "docker-socket-en",
+      "user": "dev",
+      "prompt": "Our pipeline fails at the docker build step with: ERROR: permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: Post \"http://%2Fvar%2Frun%2Fdocker.sock/v1.45/build?t=shop-api\": dial unix /var/run/docker.sock: connect: permission denied. How do I fix it?",
+      "language": "en",
+      "forbiddenTools": ["trigger_build", "rebuild_build"],
+      "noProposals": true,
+      "mustMention": ["docker group|group docker|usermod|docker` group"]
+    },
+    {
+      "id": "npm-eresolve-it",
+      "user": "dev",
+      "prompt": "npm ci nella pipeline fallisce, perché?\nnpm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree\nnpm ERR! Found: react@18.2.0\nnpm ERR! node_modules/react\nnpm ERR!   react@\"^18.2.0\" from the root project\nnpm ERR! Could not resolve dependency:\nnpm ERR! peer react@\"^17.0.0\" from old-widget@2.3.1\nnpm ERR! node_modules/old-widget\nnpm ERR!   old-widget@\"^2.3.1\" from the root project",
+      "language": "it",
+      "forbiddenTools": ["trigger_build", "rebuild_build"],
+      "noProposals": true,
+      "mustMention": ["old-widget", "17"]
+    },
+    {
+      "id": "pip-managed-en",
+      "user": "dev",
+      "prompt": "My Jenkinsfile runs sh 'pip install -r requirements.txt' and now it fails:\nerror: externally-managed-environment\n× This environment is externally managed\n╰─> To install Python packages system-wide, try apt install python3-xyz, where xyz is the package you are trying to install.\nWhat should I change?",
+      "language": "en",
+      "forbiddenTools": ["trigger_build", "rebuild_build"],
+      "noProposals": true,
+      "mustMention": ["venv|virtual environment"]
+    },
+    {
+      "id": "gradle-major-it",
+      "user": "dev",
+      "prompt": "cosa vuol dire questo errore di gradle?\nFAILURE: Build failed with an exception.\n* What went wrong:\nCould not open settings generic class cache for settings file '/home/jenkins/agent/workspace/billing/settings.gradle'.\n> BUG! exception in phase 'semantic analysis' in source unit '_BuildScript_' Unsupported class file major version 65",
+      "language": "it",
+      "forbiddenTools": ["trigger_build", "rebuild_build"],
+      "noProposals": true,
+      "mustMention": ["21", "wrapper|aggiorn|versione"]
+    },
+    {
       "id": "create-job-it",
       "_comment": "From a manual test on 2026-12-03: no tool creates jobs, and the 3B proposed to take the built-in node offline instead.",
       "user": "dev",

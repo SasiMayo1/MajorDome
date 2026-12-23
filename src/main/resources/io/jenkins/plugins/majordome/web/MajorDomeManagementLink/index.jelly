@@ -244,6 +244,34 @@
             </j:forEach>
           </tbody>
         </table>
+        <h3>${%knowledge.catalog}</h3>
+        <table class="jenkins-table jenkins-table--small" id="majordome-catalog">
+          <tbody>
+            <j:forEach var="c" items="${it.catalogPacks}">
+              <tr>
+                <td><strong>${c.entry().title()}</strong> <span class="jenkins-!-color-secondary">(${c.entry().id()}, ${%knowledge.version} ${c.entry().version()})</span><br/>${c.entry().description()}</td>
+                <td>
+                  <j:choose>
+                    <j:when test="${c.isCurrent()}">${%knowledge.installed}</j:when>
+                    <j:otherwise>
+                      <form method="post" action="installPack" style="display:inline">
+                        <input type="hidden" name="url" value="${c.entry().url()}"/>
+                        <input type="hidden" name="sha256" value="${c.entry().sha256()}"/>
+                        <button type="submit" class="jenkins-button jenkins-button--primary">
+                          <j:choose>
+                            <j:when test="${empty(c.installed())}">${%knowledge.install}</j:when>
+                            <j:otherwise>${%knowledge.update}</j:otherwise>
+                          </j:choose>
+                        </button>
+                      </form>
+                    </j:otherwise>
+                  </j:choose>
+                </td>
+              </tr>
+            </j:forEach>
+          </tbody>
+        </table>
+        <p class="jenkins-!-color-secondary">${%knowledge.catalogHelp}</p>
         <form method="post" action="installPack">
           <p>
             <input type="text" name="url" class="jenkins-input" placeholder="https://…/pack.zip" style="width:40em"/>

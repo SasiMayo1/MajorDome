@@ -253,6 +253,27 @@ public class MajorDomeManagementLink extends ManagementLink {
         return isAdministrator() ? io.jenkins.plugins.majordome.knowledge.KnowledgePacks.get().list() : List.of();
     }
 
+    /** A pack of the catalog, and the version of it installed here ("" when it is not installed). */
+    public record CatalogPack(io.jenkins.plugins.majordome.knowledge.KnowledgeCatalog.Entry entry, String installed) {
+        public boolean isCurrent() {
+            return installed.equals(entry.version());
+        }
+    }
+
+    /** The packs written for MajorDome, to install with a click. */
+    public List<CatalogPack> getCatalogPacks() {
+        if (!isAdministrator()) {
+            return List.of();
+        }
+        java.util.Map<String, String> installed = new java.util.HashMap<>();
+        for (var p : io.jenkins.plugins.majordome.knowledge.KnowledgePacks.get().list()) {
+            installed.put(p.id(), p.version());
+        }
+        return io.jenkins.plugins.majordome.knowledge.KnowledgeCatalog.entries().stream()
+                .map(e -> new CatalogPack(e, installed.getOrDefault(e.id(), "")))
+                .toList();
+    }
+
     @RequirePOST
     public HttpResponse doApproveGuide(@QueryParameter String id) throws IOException {
         Jenkins.get().checkPermission(Jenkins.ADMINISTER);

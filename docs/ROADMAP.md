@@ -521,9 +521,23 @@ Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
       `knowledge_pack_installed` / `_removed`. Cercati insieme alle guide
       incluse; il peso delle parole rare si calcola su tutte le guide (con un
       pacchetto di una guida sola, calcolato sul pacchetto, valeva zero)
-  - [ ] **Scrivere i pacchetti** (contenuti, licenze verificate una per una) e
-        pubblicarli come asset delle release con il loro SHA-256, più un
-        catalogo nella pagina per installarli senza copiare l'URL
+  - [x] **Primo pacchetto, `build-errors`** (2026-12-23): 7 guide scritte per
+        MajorDome (licenza MIT, nessun testo di terzi): Maven, Gradle, npm/Node,
+        Python/pip, Go, Docker, rete/proxy/certificati. Sorgenti in
+        `knowledge-packs/<id>/`; un test controlla ogni guida (formato, max 4.000
+        caratteri), costruisce lo zip sempre con gli stessi byte e fallisce se il
+        suo SHA-256 non è quello del catalogo
+  - [x] **Catalogo** nella pagina admin (`knowledge/catalog.json`, incluso nel
+        plugin con lo SHA-256): Installa / Aggiorna con un clic
+  - [x] Misurato (benchmark con `-Dmajordome.benchmark.packs=build-errors`, 5
+        errori incollati, 3 giri): **9/15 con il pacchetto, 3/15 senza**; dopo
+        aver riscritto la voce di Gradle (il 3B non legava "65" a Java 21 se la
+        corrispondenza era in fondo), npm e Gradle 5/6 contro 2/6. Il 3B usa la
+        guida quando la riga giusta dice causa e rimedio insieme
+  - [ ] **Pubblicare lo zip** come asset della release `knowledge-build-errors-1`
+        (finché non c'è, il pulsante Installa dà HTTP 404)
+  - [ ] Altri pacchetti: Kubernetes, scripting (Bash, PowerShell), sicurezza delle
+        dipendenze (CVE, `npm audit`, OWASP Dependency-Check, Trivy)
 - [x] **Ricerca semantica** (2026-12-03): un modello di embedding di Ollama
       (consigliato `granite-embedding:278m`, ~560 MB) indicato dall'admin nella configurazione
       (avanzate); vuoto = solo parole. Domanda e guide diventano vettori (via

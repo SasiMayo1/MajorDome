@@ -91,6 +91,14 @@ its SHA-256: a zip of guides (`# Title`, a `keywords:` line, the text) with an o
 `title`, `version`, `license`). The same section lists the guides the assistant proposed (`propose_guide`),
 to approve or reject.
 
+The packs written for MajorDome are listed there too, to install with a click: their SHA-256 ships with the plugin
+(`knowledge/catalog.json`). The first, **build-errors**, covers the errors of Maven, Gradle, npm, Python, Go, Docker
+and of the network (proxy, DNS, certificates) found in build logs. Their sources are in `knowledge-packs/<id>/`;
+`KnowledgePackFilesTest` checks every guide, builds the zip (always the same bytes for the same files) in
+`target/knowledge-packs/` and fails if its SHA-256 is not the one in the catalog. To publish a change: raise the
+version in `pack.json` and in the catalog, put the new SHA-256 in the catalog, and attach the zip to a release
+tagged `knowledge-<id>-<version>`.
+
 **Semantic search** is off by default. To turn it on, pull an Ollama embedding model and enter its name in
 *Manage Jenkins → System → MajorDome → Advanced → Embedding model*: a guide close in meaning to the question is
 then found even when it shares no word with it. We recommend `granite-embedding:278m` (about 560 MB, Apache 2.0):

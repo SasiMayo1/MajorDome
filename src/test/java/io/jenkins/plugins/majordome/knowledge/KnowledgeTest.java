@@ -113,6 +113,30 @@ class KnowledgeTest {
     }
 
     @Test
+    void theBuildErrorsPackOfTheCatalogIsInstalledAndAnswersBuildLogErrors() throws Exception {
+        KnowledgeCatalog.Entry entry = KnowledgeCatalog.entries().stream()
+                .filter(e -> e.id().equals("build-errors")).findFirst().orElseThrow();
+        JenkinsRule.WebClient admin = j.createWebClient().login("admin");
+        String before = admin.goTo("majordome-admin/").asNormalizedText();
+        assertTrue(before.contains(entry.title()) && before.contains("Install pack"), before);
+
+        Path zip = tmp.resolve("build-errors.zip");
+        Files.write(zip, KnowledgePackFilesTest.build("build-errors"));
+        // The zip of the release, offline: the same bytes, so the SHA-256 of the catalog.
+        KnowledgePacks.Pack p = as("admin", () -> KnowledgePacks.get().install(zip.toUri().toString(), entry.sha256()));
+        assertEquals(7, p.guides());
+        assertTrue(admin.goTo("majordome-admin/").asNormalizedText().contains("Installed"));
+
+        assertEquals("Network, proxy and certificate errors", titles("PKIX path building failed: unable to find valid"
+                + " certification path to requested target").get(0));
+        assertEquals("Docker errors in builds", titles("permission denied while trying to connect to the Docker daemon"
+                + " socket at unix:///var/run/docker.sock").get(0));
+        assertEquals("npm, Node.js and Yarn errors", titles("npm ERR! ERESOLVE unable to resolve dependency tree").get(0));
+        assertEquals("Python and pip errors", titles("error: externally-managed-environment").get(0));
+        assertEquals("Maven build errors", titles("Could not resolve dependencies for project com.acme:app").get(0));
+    }
+
+    @Test
     void aGuideTheAssistantProposesIsUsedOnlyOnceAnAdministratorApprovesIt() throws Exception {
         String args = "{\"title\":\"Proxy aziendale per Maven\",\"keywords\":\"maven proxy settings.xml aziendale\","
                 + "\"text\":\"Behind the company proxy Maven needs <proxies> in settings.xml. token=abc123secret\"}";

@@ -22,6 +22,8 @@ import io.jenkins.plugins.majordome.actions.PendingActionStore;
 import io.jenkins.plugins.majordome.agent.ChatService;
 import io.jenkins.plugins.majordome.agent.ConversationStore;
 import io.jenkins.plugins.majordome.agent.TurnResult;
+import io.jenkins.plugins.majordome.knowledge.KnowledgePackFilesTest;
+import io.jenkins.plugins.majordome.knowledge.KnowledgePacks;
 import io.jenkins.plugins.majordome.llm.AnthropicProvider;
 import io.jenkins.plugins.majordome.llm.LlmException;
 import io.jenkins.plugins.majordome.llm.LlmProvider;
@@ -37,6 +39,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -75,6 +78,18 @@ class ToolCallingBenchmark {
     @Test
     void run(JenkinsRule j) throws Exception {
         Fixture.create(j);
+        for (String pack : System.getProperty(PREFIX + "packs", "").split(",")) {
+            if (!pack.isBlank()) {
+                // A pack of knowledge-packs/, installed as an administrator would install the release's zip.
+                Path zip = Files.createTempFile("majordome-pack-", ".zip");
+                Files.write(zip, KnowledgePackFilesTest.build(pack.trim()));
+                try (ACLContext ignored = ACL.as2(ACL.SYSTEM2)) {
+                    KnowledgePacks.get().install(zip.toUri().toString(), HexFormat.of().formatHex(
+                            java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(zip))));
+                }
+                Files.delete(zip);
+            }
+        }
         LlmProvider real = provider();
         RecordingProvider model = new RecordingProvider(real);
         ChatService chat = new ChatService(model, 10, Duration.ofMinutes(10));

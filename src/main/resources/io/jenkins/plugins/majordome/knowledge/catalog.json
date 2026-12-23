@@ -1,0 +1,12 @@
+{
+  "packs": [
+    {
+      "id": "build-errors",
+      "title": "Build tool errors",
+      "description": "Maven, Gradle, npm and Node.js, Python and pip, Go, Docker, network, proxy and certificates: what the errors in build logs mean and how to fix them.",
+      "version": "1",
+      "url": "https://github.com/SasiMayo1/MajorDome/releases/download/knowledge-build-errors-1/build-errors.zip",
+      "sha256": "d967e0959ac53c8f72ec9b00ad61a99076463f91e0bd6e7eda8ba79d2f0f3a30"
+    }
+  ]
+}
