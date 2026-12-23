@@ -534,8 +534,8 @@ Kubernetes, scripting (Bash, PowerShell), sicurezza e vulnerabilità.
         aver riscritto la voce di Gradle (il 3B non legava "65" a Java 21 se la
         corrispondenza era in fondo), npm e Gradle 5/6 contro 2/6. Il 3B usa la
         guida quando la riga giusta dice causa e rimedio insieme
-  - [ ] **Pubblicare lo zip** come asset della release `knowledge-build-errors-1`
-        (finché non c'è, il pulsante Installa dà HTTP 404)
+  - [x] **Zip pubblicato** come asset della release `knowledge-build-errors-1`
+        (2026-12-23); scaricato dall'URL del catalogo, lo SHA-256 corrisponde
   - [ ] Altri pacchetti: Kubernetes, scripting (Bash, PowerShell), sicurezza delle
         dipendenze (CVE, `npm audit`, OWASP Dependency-Check, Trivy)
 - [x] **Ricerca semantica** (2026-12-03): un modello di embedding di Ollama
