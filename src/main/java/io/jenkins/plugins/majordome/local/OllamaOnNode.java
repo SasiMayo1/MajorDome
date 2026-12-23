@@ -1,6 +1,7 @@
 package io.jenkins.plugins.majordome.local;
 
 import edu.umd.cs.findbugs.annotations.CheckForNull;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.remoting.VirtualChannel;
 import io.airlift.compress.zstd.ZstdInputStream;
 import java.io.BufferedInputStream;
@@ -56,15 +57,42 @@ final class OllamaOnNode {
         private static final long serialVersionUID = 1L;
 
         @Override
+        @SuppressFBWarnings(value = "DMI_HARDCODED_ABSOLUTE_FILENAME", justification = "musl's loader is always in /lib")
         public String call() throws IOException {
-            return platform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""));
+            return platform(System.getProperty("os.name", ""), System.getProperty("os.arch", ""), isMusl(Path.of("/lib")));
         }
     }
 
+    /**
+     * Whether the C library is musl (Alpine Linux, e.g. the {@code jenkins/agent:alpine} images): its loader is
+     * {@code /lib/ld-musl-<arch>.so.1}. Ollama's releases are built for glibc and stop at once on musl
+     * ("Error relocating …: symbol not found").
+     */
+    static boolean isMusl(Path lib) {
+        String[] names = lib.toFile().list();
+        if (names == null) {
+            return false;
+        }
+        for (String name : names) {
+            if (name.startsWith("ld-musl-")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static String platform(String osName, String osArch) throws IOException {
+        return platform(osName, osArch, false);
+    }
+
+    static String platform(String osName, String osArch, boolean musl) throws IOException {
         if (!osName.toLowerCase(Locale.ROOT).contains("linux")) {
             throw new IOException("MajorDome can install Ollama only on Linux; this node runs " + osName
                     + ". Install Ollama there by hand and enter its address instead.");
+        }
+        if (musl) {
+            throw new IOException("This node runs Alpine Linux (musl), and Ollama's releases need glibc: choose an"
+                    + " agent on Debian, Ubuntu or RHEL (e.g. the jenkins/agent image without -alpine).");
         }
         return switch (osArch.toLowerCase(Locale.ROOT)) {
             case "amd64", "x86_64" -> "amd64";

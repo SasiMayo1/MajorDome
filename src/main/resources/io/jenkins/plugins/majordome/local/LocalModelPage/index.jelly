@@ -38,7 +38,10 @@
           </j:when>
           <j:when test="${managed.installed}">
             <div class="jenkins-alert ${managed.phase() == 'failed' ? 'jenkins-alert-danger' : 'jenkins-alert-success'}">
-              ${%managed.installed(managed.version(), managed.nodeLabel)}
+              <j:choose>
+                <j:when test="${managed.phase() == 'failed'}">${%managed.notRunning(managed.version(), managed.nodeLabel)}</j:when>
+                <j:otherwise>${%managed.installed(managed.version(), managed.nodeLabel)}</j:otherwise>
+              </j:choose>
               <j:if test="${managed.error() != null}"><br/>${managed.error()}</j:if>
             </div>
             <form method="post" action="startOllama" style="display:inline">

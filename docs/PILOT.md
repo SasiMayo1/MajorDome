@@ -23,7 +23,7 @@ The person who manages the instance decides. What to tell them:
 
 ## 2. An agent for the model
 
-MajorDome installs and runs Ollama by itself (section 4): it needs a **Linux agent** (amd64 or arm64) connected
+MajorDome installs and runs Ollama by itself (section 4): it needs a **Linux agent** (amd64 or arm64; Debian, Ubuntu or RHEL, not Alpine) connected
 to the controller, not the controller itself (while a model answers it takes every core). A VM is fine, CPU only.
 
 - **At least 8 GB of free memory and 4 cores** for `qwen2.5:3b` with a 16k context and the embedding model; 8 cores

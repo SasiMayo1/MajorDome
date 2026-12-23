@@ -85,6 +85,16 @@ class OllamaOnNodeTest {
         assertEquals("arm64", OllamaOnNode.platform("Linux", "aarch64"));
         assertThrows(IOException.class, () -> OllamaOnNode.platform("Windows 11", "amd64"));
         assertThrows(IOException.class, () -> OllamaOnNode.platform("Linux", "s390x"));
+        IOException alpine = assertThrows(IOException.class, () -> OllamaOnNode.platform("Linux", "amd64", true));
+        assertTrue(alpine.getMessage().contains("Alpine"), alpine.getMessage());
+
+        Path glibc = Files.createDirectories(tmp.resolve("debian/lib"));
+        Files.writeString(glibc.resolve("ld-linux-x86-64.so.2"), "");
+        assertFalse(OllamaOnNode.isMusl(glibc));
+        Path musl = Files.createDirectories(tmp.resolve("alpine/lib"));
+        Files.writeString(musl.resolve("ld-musl-x86_64.so.1"), "");
+        assertTrue(OllamaOnNode.isMusl(musl));
+        assertFalse(OllamaOnNode.isMusl(tmp.resolve("missing")));
     }
 
     @Test
