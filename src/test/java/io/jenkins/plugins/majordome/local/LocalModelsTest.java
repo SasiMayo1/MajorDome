@@ -136,8 +136,12 @@ class LocalModelsTest {
         assertTrue(installed.contains("qwen2.5:3b"));
         assertEquals(List.of("qwen2.5:3b-majordome from qwen2.5:3b ctx 16384 top_p 0.8 predict 1024"), created,
                 "a variant with a context large enough for the tools");
+        assertTrue(installed.contains(LocalModelCatalog.EMBEDDING_MODEL), "the embedding model comes with it");
 
+        assertEquals("", MajorDomeConfiguration.get().getEmbeddingModel());
         HtmlPage after = (HtmlPage) post(wc, "use?url=" + url + "&model=qwen2.5:3b");
+        assertEquals(LocalModelCatalog.EMBEDDING_MODEL, MajorDomeConfiguration.get().getEmbeddingModel(),
+                "Use switches the search by meaning on");
         assertTrue(after.getElementById("majordome-local-notice").getTextContent().contains("qwen2.5:3b"));
         OpenAiCompatibleProvider provider = assertInstanceOf(OpenAiCompatibleProvider.class,
                 MajorDomeConfiguration.get().getProvider());
@@ -147,6 +151,10 @@ class LocalModelsTest {
 
         List<String> events = AuditLog.get().tail(10).stream().map(e -> e.path("event").asText()).toList();
         assertTrue(events.contains("local_model_download") && events.contains("local_model_selected"), events.toString());
+
+        MajorDomeConfiguration.get().setEmbeddingModel("bge-m3");
+        post(wc, "use?url=" + url + "&model=qwen2.5:3b");
+        assertEquals("bge-m3", MajorDomeConfiguration.get().getEmbeddingModel(), "a model chosen by hand is kept");
 
         post(wc, "delete?url=" + url + "&model=qwen2.5:3b");
         assertFalse(installed.contains("qwen2.5:3b"));

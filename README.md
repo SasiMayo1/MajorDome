@@ -20,7 +20,7 @@ The model's own context is not saved, so after a restart it starts fresh. *New c
 
 | Provider | Use for |
 |---|---|
-| Anthropic (Claude) | Claude via the official Anthropic Java SDK. Default model `claude-opus-5-5` |
+| Anthropic (Claude) | Claude through the Messages API. Default model `claude-opus-5-5` |
 | OpenAI-compatible | OpenAI, or **self-hosted** models via Ollama, vLLM, llama.cpp server, LM Studio, LocalAI, or AI gateways |
 
 API keys are stored as *Secret text* credentials.
@@ -30,7 +30,9 @@ with our benchmark (`qwen2.5:3b`, `llama3.2:3b`, `qwen2.5:7b`) into [Ollama](htt
 Jenkins machine or on another server, and switches MajorDome to it. The page shows the machine's memory,
 recommends the largest model that fits, and shows each model's license. The model never runs inside the
 Jenkins JVM. MajorDome creates a variant of each model with a 16k-token context, because Ollama's CPU default
-(4k) silently cuts the assistant's prompt.
+(4k) silently cuts the assistant's prompt. With the first model it also downloads `granite-embedding:278m`
+(about 560 MB), and **Use** switches the search in the guides by meaning on with it, unless another embedding
+model is set already.
 
 **Ollama installed by MajorDome.** On the same page, **Install Ollama** puts Ollama on a Linux node of your
 choice (amd64 or arm64), with one click and only when an administrator asks:

@@ -64,7 +64,7 @@ MajorDomeRootAction  ── controlla il permesso MajorDome/Use
 ChatService (agent loop)  ── max N iterazioni, budget token
    │            │
    │            └── LlmProvider (ExtensionPoint)
-   │                  ├─ AnthropicProvider (SDK Java ufficiale)
+   │                  ├─ AnthropicProvider (Messages API via HTTP)
    │                  ├─ OpenAiCompatibleProvider (OpenAI, Ollama, vLLM, LM Studio…)
    │                  └─ [Fase 3] ExternalAgentProvider (agente portato dall'utente)
    │
@@ -100,7 +100,7 @@ Principi non negoziabili:
 | Parent POM | `org.jenkins-ci.plugins:plugin` 6.x | |
 | JSON | `jackson2-api` | **Non** `net.sf.json`, che reinterpreta le stringhe simili a JSON (pericoloso con l'output di un LLM) |
 | Segreti | Credentials plugin (Secret text) | Mai chiavi in chiaro nella configurazione |
-| Client Anthropic | SDK Java ufficiale `com.anthropic:anthropic-java` | Da verificare i conflitti di classloader in Jenkins; se ci sono, va confezionato come plugin "api" separato |
+| Client Anthropic | Messages API con il client HTTP del JDK e Jackson (dal 2026-12-23) | L'SDK ufficiale pesava 40 MB nel `.hpi` e portava Kotlin e OkHttp nel classloader di Jenkins |
 | Modello di default | `claude-opus-5-5`, configurabile | Con il fallback lato server sui rifiuti |
 | Modelli self-hosted | Endpoint OpenAI-compatible | Copre Ollama, vLLM, llama.cpp server e LM Studio senza codice dedicato |
 | HTTP | `ProxyConfiguration` di Jenkins | Rispetta il proxy configurato nel controller |
@@ -122,7 +122,7 @@ Principi non negoziabili:
 - [x] Repository git + primo commit (https://github.com/SasiMayo1/MajorDome)
 - [x] Permesso `MajorDome/Use` (implicito da `Overall/Administer`)
 - [x] Configurazione globale: provider, modello, credenziale, limiti (+ JCasC via `@Symbol`)
-- [x] `LlmProvider` + `AnthropicProvider` (SDK ufficiale) + `OpenAiCompatibleProvider`
+- [x] `LlmProvider` + `AnthropicProvider` + `OpenAiCompatibleProvider`
 - [x] `AgentTool` / `ReadTool` / `WriteTool` + `ToolRegistry` + 12 tool integrati
 - [x] `ChatService` (agent loop) + `ConversationStore` in memoria
 - [x] `PendingActionStore` + `AuditLog` con hash chain
@@ -210,8 +210,8 @@ Piattaforma:
       provider OpenAI-compatible (disattivabile); provato con Ollama: primo testo
       a ~50 s invece di vedere tutto a ~73 s
 - [x] Streaming token per token anche per il provider Anthropic (2026-12-02):
-      `createStreaming` dell'SDK, con il `MessageAccumulator` che ricostruisce lo
-      stesso messaggio della chiamata normale (chiamate ai tool comprese).
+      gli eventi SSE ricostruiscono lo stesso messaggio della chiamata normale
+      (chiamate ai tool e blocchi di ragionamento compresi).
       Disattivabile dalla configurazione (opzioni avanzate), per i gateway che
       non lasciano passare gli eventi SSE. Lo Stop viene controllato tra un
       evento e l'altro: l'API manda dei ping anche mentre il modello ragiona.
@@ -884,9 +884,14 @@ Extension, Discord Notifier, HTTP Request.
         host, email, IP, percorsi, l'utente, e i nomi in `names.txt`); elenca le
         parole rimaste che sembrano nomi. Da eseguire su una macchina aziendale:
         le segnalazioni non escono
-- [ ] Il `.hpi` pesa 43 MB, di cui 40 dell'SDK di Anthropic
-      (`anthropic-java-core`): prima del rilascio, un client HTTP come quello
-      OpenAI-compatibile o un plugin "api" separato
+- [x] Il `.hpi` da 43 MB a 742 KB (2026-12-23): l'SDK di Anthropic
+      (`anthropic-java-core`, 40 MB con Kotlin e OkHttp) sostituito da un client
+      HTTP del JDK con Jackson, come quello OpenAI-compatibile: Messages API in
+      streaming, thinking rimandato com'è arrivato, errori nello stream
+- [x] Il modello di embedding con il modello (2026-12-23): Scarica prende anche
+      `granite-embedding:278m`, Usa accende la ricerca per significato se non ne
+      è impostato un altro. Con Ollama installato da MajorDome su un agent, il
+      pilota non ha più nessun passo a mano oltre ai clic
 
 ### Fase 4 — Open source e rilascio
 - [x] CI (2026-12-03): GitHub Actions (`.github/workflows/ci.yml`: JDK 21,

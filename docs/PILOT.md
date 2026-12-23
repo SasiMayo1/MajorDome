@@ -20,22 +20,23 @@ The person who manages the instance decides. What to tell them:
 - **How to stop it**: switch MajorDome off on *Manage Jenkins → System → MajorDome* (or uninstall the plugin); its
   data is in `$JENKINS_HOME/majordome/`, deleted with the folder. Every admin action is in an audit log with a hash
   chain (*Manage Jenkins → MajorDome → Audit log*).
-- **What it needs**: Jenkins 2.568 or later, Java 17 or 21 (the controller's), and the machine for Ollama below.
+- **What it needs**: Jenkins 2.568 or later, Java 17 or 21 (the controller's), and an agent for the model below.
 
-## 2. The machine for Ollama
+## 2. An agent for the model
 
-Not the controller: a VM or server that the controller reaches, CPU only is fine.
+MajorDome installs and runs Ollama by itself (section 4): it needs a **Linux agent** (amd64 or arm64) connected
+to the controller, not the controller itself (while a model answers it takes every core). A VM is fine, CPU only.
 
 - **At least 8 GB of free memory and 4 cores** for `qwen2.5:3b` with a 16k context and the embedding model; 8 cores
   make every reply faster. On a CPU, the first question takes about a minute (the prompt is read once), the next
   ones 10 to 40 seconds.
-- Install Ollama (https://ollama.com/download) and start it with:
-  ```bash
-  OLLAMA_HOST=0.0.0.0:11434 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_FLASH_ATTENTION=1 ollama serve
-  ```
-  (as a systemd service: the same variables in `systemctl edit ollama`, under `[Service]` as `Environment=` lines).
-- Ollama has **no authentication**: let only the controller reach port 11434 (firewall rule on the controller's IP).
-- Check from the controller: `curl http://<ollama-host>:11434/api/tags`.
+- About **4 GB of disk** under the agent's root directory (`caches/majordome-ollama`: Ollama and the models).
+- The agent downloads the Ollama release (about 1.6 GB, from GitHub) and the models (from ollama.com) once. Without
+  internet access, see the internal mirror in the [README](../README.md).
+- No port to open: Ollama listens on the agent's 127.0.0.1 and the controller reaches it through the agent's
+  Jenkins connection.
+
+An Ollama the company already runs works too: put its URL in section 4 instead of installing one.
 
 ## 3. Install the plugin
 
@@ -47,16 +48,15 @@ mvn -o package -DskipTests        # writes target/majordome.hpi
 
 ## 4. Configure it
 
-1. *Manage Jenkins → MajorDome → Local model*: put `http://<ollama-host>:11434` as the Ollama URL, download
-   `qwen2.5:3b` (MajorDome creates `qwen2.5:3b-majordome` with the right context) and use it. Download
-   `granite-embedding:278m` too, for the search in the guides.
-2. *Manage Jenkins → System → MajorDome*: the provider is the Ollama URL with `/v1` and the model
-   `qwen2.5:3b-majordome`; the embedding model `granite-embedding:278m`. The same in JCasC is in
+1. *Manage Jenkins → MajorDome → Local model*: under *Ollama installed by MajorDome* choose the agent of section 2
+   and press **Install Ollama**. When it runs, press **Download** on `qwen2.5:3b` (it also downloads
+   `granite-embedding:278m`, for the search in the guides), then **Use**. That is the whole configuration of the
+   model: MajorDome now uses `qwen2.5:3b-majordome` and searches the guides by meaning too. The same in JCasC is in
    [CONFIGURATION.md](CONFIGURATION.md).
-3. *Manage Jenkins → MajorDome → Changes*: **Read only**.
-4. *Manage Jenkins → MajorDome → Knowledge*: install the **Build tool errors** pack (one click; without internet
+2. *Manage Jenkins → MajorDome → Changes*: **Read only**.
+3. *Manage Jenkins → MajorDome → Knowledge*: install the **Build tool errors** pack (one click; without internet
    access, copy `build-errors.zip` from the release and use a `file://` URL with the same SHA-256).
-5. *Manage Jenkins → Security*: give **MajorDome/Use** to the pilot's users or group (administrators have it
+4. *Manage Jenkins → Security*: give **MajorDome/Use** to the pilot's users or group (administrators have it
    already). The others do not see the assistant.
 
 ## 5. During the pilot

@@ -9,6 +9,7 @@ import io.jenkins.plugins.majordome.audit.AuditLog;
 import io.jenkins.plugins.majordome.llm.LlmProvider;
 import io.jenkins.plugins.majordome.llm.OpenAiCompatibleProvider;
 import io.jenkins.plugins.majordome.util.Json;
+import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.time.Instant;
 import java.util.concurrent.ExecutorService;
@@ -106,13 +107,13 @@ public class LocalModels {
 
     private void run(OllamaClient ollama, String model) {
         try {
-            ollama.pull(model, p -> {
-                Download d = download;
-                download = new Download(d.model(), d.ollamaUrl(), d.startedBy(), d.startedAt(), p.status(),
-                        p.total() > 0 ? p.total() : d.total(), p.total() > 0 ? p.completed() : d.completed(), false, null);
-            });
+            pull(ollama, model);
             update("configuring", null, false);
             ollama.createVariant(LocalModelCatalog.variantOf(model), model, LocalModelCatalog.variantParameters());
+            // With it, the search in the guides also finds them by meaning: "Use" switches it on.
+            if (!ollama.installed().contains(LocalModelCatalog.EMBEDDING_MODEL)) {
+                pull(ollama, LocalModelCatalog.EMBEDDING_MODEL);
+            }
             update("success", null, true);
         } catch (InterruptedException e) {
             update("stopped", "Stopped", true);
@@ -121,6 +122,17 @@ public class LocalModels {
             LOGGER.log(Level.WARNING, "Cannot download " + model + " into Ollama", e);
             update("failed", e.getMessage() == null ? e.toString() : e.getMessage(), true);
         }
+    }
+
+    private void pull(OllamaClient ollama, String name) throws IOException, InterruptedException {
+        String prefix = name.equals(download.model()) ? "" : name + ": ";
+        download = new Download(download.model(), download.ollamaUrl(), download.startedBy(), download.startedAt(),
+                prefix + "starting", 0, 0, false, null);
+        ollama.pull(name, p -> {
+            Download d = download;
+            download = new Download(d.model(), d.ollamaUrl(), d.startedBy(), d.startedAt(), prefix + p.status(),
+                    p.total() > 0 ? p.total() : d.total(), p.total() > 0 ? p.completed() : d.completed(), false, null);
+        });
     }
 
     private void update(String status, @CheckForNull String error, boolean done) {
@@ -149,12 +161,18 @@ public class LocalModels {
         }
         OllamaClient ollama = new OllamaClient(ollamaUrl);
         String variant = LocalModelCatalog.variantOf(model);
-        if (!ollama.installed().contains(variant)) {
+        var installed = ollama.installed();
+        if (!installed.contains(variant)) {
             ollama.createVariant(variant, model, LocalModelCatalog.variantParameters());
         }
         OpenAiCompatibleProvider provider = new OpenAiCompatibleProvider(ollama.getBaseUrl() + "/v1", variant);
         provider.setTimeoutSeconds(600); // CPU: a long answer can take minutes
-        MajorDomeConfiguration.get().setProvider(provider);
+        MajorDomeConfiguration config = MajorDomeConfiguration.get();
+        config.setProvider(provider);
+        // An embedding model chosen by hand is kept; none chosen, the one downloaded with the model is used.
+        if (config.getEmbeddingModel().isEmpty() && installed.contains(LocalModelCatalog.EMBEDDING_MODEL)) {
+            config.setEmbeddingModel(LocalModelCatalog.EMBEDDING_MODEL);
+        }
         AuditLog.get().append("local_model_selected", Jenkins.getAuthentication2().getName(),
                 Json.object().put("model", variant).put("ollama", ollama.getBaseUrl()));
         keepLoaded();

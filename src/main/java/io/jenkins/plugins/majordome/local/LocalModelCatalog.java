@@ -37,6 +37,12 @@ public final class LocalModelCatalog {
                     "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct/blob/main/LICENSE",
                     Messages._LocalModel_Note_Qwen7b()));
 
+    /**
+     * The embedding model of the search in the guides, downloaded with every model of the list: about 560 MB,
+     * English and Italian, the best of the three that {@code SemanticSearchBenchmark} measured.
+     */
+    public static final String EMBEDDING_MODEL = "granite-embedding:278m";
+
     /** Context length of the variants MajorDome creates: Ollama's CPU default (4096) is too small. */
     public static final int CONTEXT_LENGTH = 16_384;
 
