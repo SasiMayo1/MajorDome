@@ -790,8 +790,13 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
            una guida e 2 di controllo, 3 giri: **32/33 invece di 30/33, 988 s invece
            di 1276**. La prima versione, senza "what an error means, exact syntax",
            perdeva `pasted-error-it` (3/6): quella frase resta
-     - [ ] Le prossime per lunghezza: `get_pipeline_stages` (359), `diagnose_build`
-           (306), `get_test_results` (286)
+     - [x] `get_pipeline_stages` (2026-12-23), **scartata**: 359 → 265 caratteri
+           (tolto l'elenco degli stati). Su 8 casi di build fallite, 3 giri: 21/24
+           invece di 23/24 e solo 3% di tempo in meno; `folder-job-it`, che non
+           legge gli stage, 3/6 invece di 6/6. Si tiene il testo com'era
+     - [ ] Le altre lunghe (`diagnose_build` 306, `get_test_results` 286) danno
+           poco: il prompt è in cache dopo la prima domanda, e ogni testo nuovo
+           sposta le risposte del 3B anche su casi lontani. Solo con un A/B largo
    - [x] **Risposte vuote di Ollama** (2026-12-22): con un proxy che registra il
          traffico, il 2–13% delle richieste riceve `finish: stop` senza testo né
          chiamate (probabilmente una chiamata che il parser di Ollama non legge),
