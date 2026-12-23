@@ -1,25 +1,7 @@
 package io.jenkins.plugins.majordome.llm;
 
-import com.anthropic.client.AnthropicClient;
-import com.anthropic.client.okhttp.AnthropicOkHttpClient;
-import com.anthropic.core.JsonValue;
-import com.anthropic.core.http.StreamResponse;
-import com.anthropic.errors.AnthropicException;
-import com.anthropic.errors.AnthropicServiceException;
-import com.anthropic.helpers.MessageAccumulator;
-import com.anthropic.models.messages.CacheControlEphemeral;
-import com.anthropic.models.messages.ContentBlock;
-import com.anthropic.models.messages.ContentBlockParam;
-import com.anthropic.models.messages.Message;
-import com.anthropic.models.messages.MessageCreateParams;
-import com.anthropic.models.messages.MessageParam;
-import com.anthropic.models.messages.OutputConfig;
-import com.anthropic.models.messages.RawMessageStreamEvent;
-import com.anthropic.models.messages.StopReason;
-import com.anthropic.models.messages.TextBlockParam;
-import com.anthropic.models.messages.Tool;
-import com.anthropic.models.messages.ToolResultBlockParam;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
@@ -29,14 +11,22 @@ import hudson.Util;
 import hudson.util.FormValidation;
 import hudson.util.ListBoxModel;
 import io.jenkins.plugins.majordome.util.Json;
+import io.jenkins.plugins.majordome.util.Text;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import jenkins.model.Jenkins;
 import org.jenkinsci.Symbol;
 import org.kohsuke.stapler.DataBoundConstructor;
@@ -44,11 +34,17 @@ import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
 import org.kohsuke.stapler.verb.POST;
 
-/** Claude through the official Anthropic Java SDK. */
+/**
+ * Claude through the Anthropic Messages API, over the JDK's HTTP client (no SDK: it weighed 40 MB in the plugin).
+ * The assistant's content blocks are kept as the API returned them and sent back unchanged, as the API asks.
+ */
 public class AnthropicProvider extends LlmProvider {
 
     public static final String DEFAULT_MODEL = "claude-opus-5-5";
+    static final String DEFAULT_BASE_URL = "https://api.anthropic.com";
+    static final String API_VERSION = "2023-06-01";
     static final String FALLBACK_BETA = "server-side-fallback-2026-07-01";
+    private static final Duration TIMEOUT = Duration.ofMinutes(5);
 
     private String credentialsId;
     private String model = DEFAULT_MODEL;
@@ -58,11 +54,6 @@ public class AnthropicProvider extends LlmProvider {
     private boolean serverFallbacks = true;
     /** Boxed so configurations saved before this option existed load as "on" (XStream leaves it null). */
     private Boolean stream = Boolean.TRUE;
-
-    private transient volatile AnthropicClient client;
-    private transient volatile String clientKey;
-    /** Static: XStream does not run initializers of transient fields when loading the configuration. */
-    private static final Object CLIENT_LOCK = new Object();
 
     @DataBoundConstructor
     public AnthropicProvider(String credentialsId) {
@@ -136,205 +127,285 @@ public class AnthropicProvider extends LlmProvider {
     }
 
     @Override
-    public LlmResponse chat(LlmRequest request) throws LlmException {
-        Message response;
-        try {
-            response = client().messages().create(params(request));
-        } catch (AnthropicServiceException e) {
-            throw new LlmException("Anthropic API error (HTTP " + e.statusCode() + "): " + e.getMessage(), e);
-        } catch (AnthropicException e) {
-            throw new LlmException("Cannot reach the Anthropic API: " + e.getMessage(), e);
+    public LlmResponse chat(LlmRequest request) throws LlmException, InterruptedException {
+        HttpResponse<String> response = send(body(request, false), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() / 100 != 2) {
+            throw httpError(response.statusCode(), response.body());
         }
-        return fromResponse(response);
+        try {
+            JsonNode message = Json.parse(response.body());
+            ArrayNode content = message.path("content") instanceof ArrayNode a ? a : Json.MAPPER.createArrayNode();
+            return toResponse(content, message.path("stop_reason").asText(""),
+                    message.path("usage").path("input_tokens").asLong(), message.path("usage").path("output_tokens").asLong());
+        } catch (IOException | RuntimeException e) {
+            throw new LlmException("Malformed response from the Anthropic API", e);
+        }
     }
 
     /**
-     * Streams the reply: text deltas go to {@code onTextDelta} as they arrive, and the SDK's accumulator
-     * rebuilds the same {@link Message} the non-streaming call returns, tool calls included. Stop is
-     * checked between events; a model that is thinking sends pings, so it is noticed within seconds.
+     * Streams the reply: text deltas go to {@code onTextDelta} as they arrive, and the content blocks are rebuilt
+     * from the events, tool calls included. Stop is checked between events; a model that is thinking sends pings,
+     * so it is noticed within seconds.
      */
     @Override
     public LlmResponse chat(LlmRequest request, Consumer<String> onTextDelta) throws LlmException, InterruptedException {
         if (!isStream()) {
             return chat(request);
         }
-        MessageCreateParams params = params(request);
-        MessageAccumulator accumulator = MessageAccumulator.create();
-        try (StreamResponse<RawMessageStreamEvent> events = client().messages().createStreaming(params)) {
-            for (RawMessageStreamEvent event : events) {
+        HttpResponse<Stream<String>> response = send(body(request, true), HttpResponse.BodyHandlers.ofLines());
+        Events events = new Events();
+        try (Stream<String> lines = response.body()) {
+            if (response.statusCode() / 100 != 2) {
+                throw httpError(response.statusCode(), String.join("\n", lines.limit(50).toList()));
+            }
+            for (Iterator<String> it = lines.iterator(); it.hasNext(); ) {
                 if (Thread.interrupted()) {
                     throw new InterruptedException();
                 }
-                accumulator.accumulate(event);
-                event.contentBlockDelta()
-                        .flatMap(d -> d.delta().text())
-                        .ifPresent(t -> onTextDelta.accept(t.text()));
-            }
-        } catch (AnthropicServiceException e) {
-            throw new LlmException("Anthropic API error (HTTP " + e.statusCode() + "): " + e.getMessage(), e);
-        } catch (AnthropicException e) {
-            throw new LlmException("Cannot reach the Anthropic API: " + e.getMessage(), e);
-        }
-        Message response;
-        try {
-            response = accumulator.message();
-        } catch (AnthropicException | IllegalStateException e) {
-            throw new LlmException("The Anthropic API stream ended before the reply was complete", e);
-        }
-        return fromResponse(response);
-    }
-
-    private MessageCreateParams params(LlmRequest request) throws LlmException {
-        MessageCreateParams.Builder params = MessageCreateParams.builder()
-                .model(model)
-                .maxTokens((long) maxTokens)
-                // The system prompt is identical for every request: cache it.
-                .systemOfTextBlockParams(List.of(TextBlockParam.builder()
-                        .text(request.system())
-                        .cacheControl(CacheControlEphemeral.builder().build())
-                        .build()))
-                .outputConfig(OutputConfig.builder()
-                        .effort(OutputConfig.Effort.of(effort))
-                        .build())
-                .messages(toParams(request.messages()));
-        for (ToolSpec spec : request.tools()) {
-            params.addTool(toTool(spec));
-        }
-        if (serverFallbacks) {
-            params.putAdditionalHeader("anthropic-beta", FALLBACK_BETA);
-            params.putAdditionalBodyProperty("fallbacks", JsonValue.from("default"));
-        }
-        return params.build();
-    }
-
-    private static List<MessageParam> toParams(List<ChatMessage> messages) throws LlmException {
-        List<MessageParam> out = new ArrayList<>(messages.size());
-        for (ChatMessage m : messages) {
-            if (m.getRole() == ChatMessage.Role.ASSISTANT) {
-                String own = m.getText();
-                if (m.getNativeMessage() == null && m.getToolCalls().isEmpty() && own != null) {
-                    // Text the agent wrote itself (e.g. the sentence after a proposal).
-                    out.add(MessageParam.ofAssistant(own));
+                String line = it.next();
+                if (!line.startsWith("data:")) {
+                    continue; // "event:" lines (the type is in the data too), blank separators
+                }
+                String data = line.substring("data:".length()).strip();
+                if (data.isEmpty()) {
                     continue;
                 }
-                if (!(m.getNativeMessage() instanceof MessageParam nativeParam)) {
-                    // Can happen only if a conversation outlived a provider switch; the caller resets it.
-                    throw new LlmException("Conversation contains a message from another provider");
+                JsonNode event;
+                try {
+                    event = Json.parse(data);
+                } catch (IOException e) {
+                    throw new LlmException("Malformed event from the Anthropic API", e);
                 }
-                out.add(nativeParam);
+                String text = events.add(event);
+                if (text != null && !text.isEmpty()) {
+                    onTextDelta.accept(text);
+                }
+                if (events.stopped) {
+                    break;
+                }
+            }
+        } catch (UncheckedIOException e) {
+            throw new LlmException("Connection to the Anthropic API lost while streaming: " + e.getMessage(), e);
+        }
+        if (!events.stopped) {
+            throw new LlmException("The Anthropic API stream ended before the reply was complete");
+        }
+        return toResponse(events.content(), events.stopReason, events.inputTokens, events.outputTokens);
+    }
+
+    ObjectNode body(LlmRequest request, boolean streaming) {
+        ObjectNode body = Json.object();
+        body.put("model", model);
+        body.put("max_tokens", maxTokens);
+        // The system prompt is identical for every request: cache it.
+        body.putArray("system").addObject().put("type", "text").put("text", request.system())
+                .putObject("cache_control").put("type", "ephemeral");
+        body.putObject("output_config").put("effort", effort);
+        body.set("messages", toMessages(request.messages()));
+        if (!request.tools().isEmpty()) {
+            ArrayNode tools = body.putArray("tools");
+            for (ToolSpec spec : request.tools()) {
+                ObjectNode schema = Json.object().put("type", "object");
+                schema.set("properties", spec.inputSchema().path("properties").isObject()
+                        ? spec.inputSchema().path("properties").deepCopy() : Json.object());
+                schema.set("required", spec.inputSchema().path("required").isArray()
+                        ? spec.inputSchema().path("required").deepCopy() : Json.MAPPER.createArrayNode());
+                schema.put("additionalProperties", false);
+                ObjectNode tool = tools.addObject().put("name", spec.name()).put("description", spec.description());
+                tool.set("input_schema", schema);
+            }
+        }
+        if (serverFallbacks) {
+            body.put("fallbacks", "default");
+        }
+        if (streaming) {
+            body.put("stream", true);
+        }
+        return body;
+    }
+
+    private static ArrayNode toMessages(List<ChatMessage> messages) {
+        ArrayNode out = Json.MAPPER.createArrayNode();
+        for (ChatMessage m : messages) {
+            ObjectNode msg = out.addObject();
+            if (m.getRole() == ChatMessage.Role.ASSISTANT) {
+                msg.put("role", "assistant");
+                if (m.getNativeMessage() instanceof ArrayNode blocks) {
+                    msg.set("content", blocks.deepCopy()); // as the API returned it, thinking signatures included
+                } else {
+                    // Text the agent wrote itself (e.g. the sentence after a proposal), or a reply whose blocks
+                    // were not kept (a restart, a switch of provider): rebuilt from its text and tool calls.
+                    ArrayNode blocks = msg.putArray("content");
+                    String text = m.getText();
+                    if (text != null && !text.isEmpty()) {
+                        blocks.addObject().put("type", "text").put("text", text);
+                    }
+                    for (ToolCall call : m.getToolCalls()) {
+                        ObjectNode use = blocks.addObject().put("type", "tool_use").put("id", call.id()).put("name", call.name());
+                        use.set("input", call.input() == null ? Json.object() : call.input());
+                    }
+                }
                 continue;
             }
-            List<ContentBlockParam> blocks = new ArrayList<>();
+            msg.put("role", "user");
+            ArrayNode blocks = msg.putArray("content");
             for (ToolResult r : m.getToolResults()) {
-                blocks.add(ContentBlockParam.ofToolResult(ToolResultBlockParam.builder()
-                        .toolUseId(r.toolCallId())
-                        .content(r.content())
-                        .isError(r.error())
-                        .build()));
+                blocks.addObject().put("type", "tool_result").put("tool_use_id", r.toolCallId())
+                        .put("content", r.content()).put("is_error", r.error());
             }
             String text = m.getText();
             if (text != null) {
-                blocks.add(ContentBlockParam.ofText(TextBlockParam.builder().text(text).build()));
+                blocks.addObject().put("type", "text").put("text", text);
             }
-            out.add(MessageParam.ofUserOfContentBlockParams(blocks));
         }
         return out;
     }
 
-    private static Tool toTool(ToolSpec spec) {
-        ObjectNode schema = spec.inputSchema();
-        Tool.InputSchema.Properties.Builder props = Tool.InputSchema.Properties.builder();
-        JsonNode properties = schema.path("properties");
-        for (Iterator<Map.Entry<String, JsonNode>> it = properties.fields(); it.hasNext(); ) {
-            Map.Entry<String, JsonNode> e = it.next();
-            props.putAdditionalProperty(e.getKey(), JsonValue.from(Json.MAPPER.convertValue(e.getValue(), Object.class)));
-        }
-        List<String> required = new ArrayList<>();
-        schema.path("required").forEach(n -> required.add(n.asText()));
-        return Tool.builder()
-                .name(spec.name())
-                .description(spec.description())
-                .inputSchema(Tool.InputSchema.builder()
-                        .properties(props.build())
-                        .required(required)
-                        .putAdditionalProperty("additionalProperties", JsonValue.from(false))
-                        .build())
-                .build();
-    }
-
-    private static LlmResponse fromResponse(Message response) {
+    private static LlmResponse toResponse(ArrayNode content, String stopReason, long inputTokens, long outputTokens) {
         StringBuilder text = new StringBuilder();
         List<ToolCall> calls = new ArrayList<>();
-        for (ContentBlock block : response.content()) {
-            block.text().ifPresent(t -> {
-                if (text.length() > 0) {
-                    text.append("\n\n");
+        for (JsonNode block : content) {
+            switch (block.path("type").asText()) {
+                case "text" -> {
+                    if (text.length() > 0) {
+                        text.append("\n\n");
+                    }
+                    text.append(block.path("text").asText());
                 }
-                text.append(t.text());
-            });
-            block.toolUse().ifPresent(tu ->
-                    calls.add(new ToolCall(tu.id(), tu.name(), Json.MAPPER.valueToTree(tu._input()))));
+                case "tool_use" -> calls.add(new ToolCall(block.path("id").asText(), block.path("name").asText(),
+                        block.path("input").isObject() ? block.path("input") : Json.object()));
+                default -> { } // thinking and server tools: kept in the blocks, sent back as they are
+            }
         }
-        LlmResponse.StopReason stop = response.stopReason()
-                .map(AnthropicProvider::mapStopReason)
-                .orElse(LlmResponse.StopReason.OTHER);
-        ChatMessage message = ChatMessage.assistant(
-                text.length() == 0 ? null : text.toString(), calls, response.toParam());
-        return new LlmResponse(
-                message, stop, response.usage().inputTokens(), response.usage().outputTokens());
+        LlmResponse.StopReason stop = switch (stopReason) {
+            case "tool_use" -> LlmResponse.StopReason.TOOL_USE;
+            case "end_turn" -> LlmResponse.StopReason.END_TURN;
+            case "max_tokens" -> LlmResponse.StopReason.MAX_TOKENS;
+            case "refusal" -> LlmResponse.StopReason.REFUSAL;
+            default -> LlmResponse.StopReason.OTHER;
+        };
+        ChatMessage message = ChatMessage.assistant(text.length() == 0 ? null : text.toString(), calls, content);
+        return new LlmResponse(message, stop, inputTokens, outputTokens);
     }
 
-    private static LlmResponse.StopReason mapStopReason(StopReason reason) {
-        if (StopReason.TOOL_USE.equals(reason)) {
-            return LlmResponse.StopReason.TOOL_USE;
+    /** Rebuilds the content blocks of one streamed message from its events. */
+    static final class Events {
+        private final TreeMap<Integer, ObjectNode> blocks = new TreeMap<>();
+        private final TreeMap<Integer, StringBuilder> inputs = new TreeMap<>();
+        String stopReason = "";
+        long inputTokens;
+        long outputTokens;
+        boolean stopped;
+
+        /** Adds an event and returns the text it brought, if any. */
+        @CheckForNull
+        String add(JsonNode event) throws LlmException {
+            int index = event.path("index").asInt();
+            switch (event.path("type").asText()) {
+                case "message_start" -> {
+                    JsonNode usage = event.path("message").path("usage");
+                    inputTokens = usage.path("input_tokens").asLong();
+                    outputTokens = usage.path("output_tokens").asLong();
+                }
+                case "content_block_start" -> {
+                    ObjectNode block = event.path("content_block").deepCopy();
+                    if ("tool_use".equals(block.path("type").asText()) || "server_tool_use".equals(block.path("type").asText())) {
+                        inputs.put(index, new StringBuilder());
+                    }
+                    blocks.put(index, block);
+                }
+                case "content_block_delta" -> {
+                    ObjectNode block = blocks.get(index);
+                    JsonNode delta = event.path("delta");
+                    if (block == null) {
+                        throw new LlmException("The Anthropic API sent a delta for a block it did not start");
+                    }
+                    switch (delta.path("type").asText()) {
+                        case "text_delta" -> {
+                            String t = delta.path("text").asText();
+                            block.put("text", block.path("text").asText() + t);
+                            return t;
+                        }
+                        case "input_json_delta" -> inputs.computeIfAbsent(index, k -> new StringBuilder())
+                                .append(delta.path("partial_json").asText());
+                        case "thinking_delta" -> block.put("thinking", block.path("thinking").asText()
+                                + delta.path("thinking").asText());
+                        case "signature_delta" -> block.put("signature", block.path("signature").asText()
+                                + delta.path("signature").asText());
+                        default -> { } // a kind of delta this version does not know: its block stays as started
+                    }
+                }
+                case "content_block_stop" -> {
+                    StringBuilder input = inputs.remove(index);
+                    ObjectNode block = blocks.get(index);
+                    if (input != null && block != null) {
+                        try {
+                            block.set("input", input.toString().isBlank() ? Json.object() : Json.parse(input.toString()));
+                        } catch (IOException e) {
+                            block.set("input", Json.object().put("_invalid_arguments", input.toString()));
+                        }
+                    }
+                }
+                case "message_delta" -> {
+                    if (event.path("delta").path("stop_reason").isTextual()) {
+                        stopReason = event.path("delta").path("stop_reason").asText();
+                    }
+                    outputTokens = event.path("usage").path("output_tokens").asLong(outputTokens);
+                }
+                case "message_stop" -> stopped = true;
+                case "error" -> throw new LlmException("Anthropic API error: "
+                        + Text.truncate(event.path("error").toString(), 500));
+                default -> { } // ping
+            }
+            return null;
         }
-        if (StopReason.END_TURN.equals(reason)) {
-            return LlmResponse.StopReason.END_TURN;
+
+        ArrayNode content() {
+            ArrayNode out = Json.MAPPER.createArrayNode();
+            blocks.values().forEach(out::add);
+            return out;
         }
-        if (StopReason.MAX_TOKENS.equals(reason)) {
-            return LlmResponse.StopReason.MAX_TOKENS;
-        }
-        if (StopReason.REFUSAL.equals(reason)) {
-            return LlmResponse.StopReason.REFUSAL;
-        }
-        return LlmResponse.StopReason.OTHER;
     }
 
-    private AnthropicClient client() throws LlmException {
+    private <T> HttpResponse<T> send(ObjectNode body, HttpResponse.BodyHandler<T> handler)
+            throws LlmException, InterruptedException {
         String apiKey = secretFor(credentialsId);
         if (apiKey == null) {
             throw new LlmException("No Anthropic API key configured (credential '" + credentialsId + "' not found)");
         }
-        String url = baseUrl;
-        // Rebuild the client when the key or endpoint changes (e.g. credential rotated).
-        String key = Util.getDigestOf(apiKey + "|" + url);
-        AnthropicClient current = client;
-        if (current != null && key.equals(clientKey)) {
-            return current;
+        String url = stripSlash(Objects.requireNonNullElse(baseUrl, DEFAULT_BASE_URL)) + "/v1/messages";
+        HttpRequest.Builder http = HttpRequest.newBuilder(URI.create(url))
+                .timeout(TIMEOUT)
+                .header("Content-Type", "application/json")
+                .header("x-api-key", apiKey)
+                .header("anthropic-version", API_VERSION)
+                .POST(HttpRequest.BodyPublishers.ofString(Json.write(body), StandardCharsets.UTF_8));
+        if (serverFallbacks) {
+            http.header("anthropic-beta", FALLBACK_BETA);
         }
-        synchronized (CLIENT_LOCK) {
-            if (client != null && key.equals(clientKey)) {
-                return client;
-            }
-            AnthropicOkHttpClient.Builder builder = AnthropicOkHttpClient.builder()
-                    .apiKey(apiKey)
-                    .timeout(Duration.ofMinutes(5));
-            if (url != null) {
-                builder.baseUrl(url);
-            }
-            ProxyConfiguration proxy = Jenkins.get().getProxy();
-            if (proxy != null) {
-                String host = URI.create(url != null ? url : "https://api.anthropic.com").getHost();
-                builder.proxy(proxy.createProxy(host));
-            }
-            AnthropicClient old = client;
-            client = builder.build();
-            clientKey = key;
-            if (old != null) {
-                old.close();
-            }
-            return client;
+        try {
+            HttpClient client = ProxyConfiguration.newHttpClientBuilder().connectTimeout(Duration.ofSeconds(20)).build();
+            return client.send(http.build(), handler);
+        } catch (IOException e) {
+            throw new LlmException("Cannot reach the Anthropic API: " + e.getMessage(), e);
         }
+    }
+
+    private static LlmException httpError(int status, String body) {
+        String message = body;
+        try {
+            JsonNode error = Json.parse(body).path("error");
+            if (error.path("message").isTextual()) {
+                message = error.path("type").asText("error") + ": " + error.path("message").asText();
+            }
+        } catch (IOException | RuntimeException e) {
+            // not JSON: the body as it is
+        }
+        return new LlmException("Anthropic API error (HTTP " + status + "): " + Text.truncate(message, 500));
+    }
+
+    private static String stripSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
     @Extension

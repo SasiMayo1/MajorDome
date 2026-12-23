@@ -36,8 +36,8 @@ import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 /**
- * Runs the real {@link AnthropicProvider} (official SDK, inside the Jenkins classloader) against a local
- * server that speaks the Messages API, so the wire format is checked without an API key.
+ * Runs the real {@link AnthropicProvider} (inside the Jenkins classloader) against a local server that speaks
+ * the Messages API, so the wire format is checked without an API key.
  */
 @WithJenkins
 class AnthropicProviderTest {
@@ -192,11 +192,8 @@ class AnthropicProviderTest {
 
         // First request: auth header, beta header, cached system prompt, effort, tool schema.
         Recorded first = requests.get(0);
-        // The SDK picks the auth header (x-api-key, or Authorization: Bearer in 3.x); either carries the key.
-        String auth = first.headers().getFirst("Authorization");
-        assertTrue(API_KEY.equals(first.headers().getFirst("x-api-key")) || ("Bearer " + API_KEY).equals(auth),
-                "API key sent in an auth header");
-        assertTrue(first.headers().containsKey("Anthropic-version"));
+        assertEquals(API_KEY, first.headers().getFirst("x-api-key"), "API key sent in its header");
+        assertEquals(AnthropicProvider.API_VERSION, first.headers().getFirst("anthropic-version"));
         assertTrue(first.headers().getFirst("anthropic-beta").contains(AnthropicProvider.FALLBACK_BETA));
         JsonNode body = first.body();
         assertTrue(body.path("stream").asBoolean(), "streams by default");
@@ -239,6 +236,61 @@ class AnthropicProviderTest {
         assertEquals(LlmResponse.StopReason.END_TURN, response.stopReason());
         assertEquals(120, response.inputTokens());
         assertEquals(30, response.outputTokens());
+    }
+
+    @Test
+    void thinkingIsSentBackAsTheApiStreamedIt() throws Exception {
+        // A streamed reply with a thinking block: its text and signature arrive in deltas.
+        String events = String.join("\n\n",
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\","
+                        + "\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":50,\"output_tokens\":1}}}",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":"
+                        + "{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":"
+                        + "{\"type\":\"thinking_delta\",\"thinking\":\"Look at the job.\"}}",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":"
+                        + "{\"type\":\"signature_delta\",\"signature\":\"sig-123\"}}",
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":"
+                        + "{\"type\":\"tool_use\",\"id\":\"toolu_9\",\"name\":\"get_job\",\"input\":{}}}",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":"
+                        + "{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"job\\\":\"}}",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":"
+                        + "{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"demo\\\"}\"}}",
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}",
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},"
+                        + "\"usage\":{\"output_tokens\":12}}",
+                "event: message_stop\ndata: {\"type\":\"message_stop\"}") + "\n\n";
+        AnthropicProvider.Events parsed = new AnthropicProvider.Events();
+        for (String line : events.split("\n")) {
+            if (line.startsWith("data:")) {
+                parsed.add(Json.parse(line.substring(5).strip()));
+            }
+        }
+        assertTrue(parsed.stopped);
+        assertEquals("[{\"type\":\"thinking\",\"thinking\":\"Look at the job.\",\"signature\":\"sig-123\"},"
+                + "{\"type\":\"tool_use\",\"id\":\"toolu_9\",\"name\":\"get_job\",\"input\":{\"job\":\"demo\"}}]",
+                parsed.content().toString());
+        assertEquals(12, parsed.outputTokens);
+
+        // Sent back in the next request exactly as received, then a reply whose blocks were lost is rebuilt.
+        ChatMessage withThinking = ChatMessage.assistant(null,
+                List.of(new ToolCall("toolu_9", "get_job", Json.object().put("job", "demo"))), parsed.content());
+        ChatMessage rebuilt = ChatMessage.assistant("Looking.",
+                List.of(new ToolCall("toolu_8", "list_jobs", Json.object())), null);
+        JsonNode body = provider.body(new LlmRequest("system", List.of(ChatMessage.user("hi"), withThinking,
+                ChatMessage.toolResults(List.of(new ToolResult("toolu_9", "{}", false))), rebuilt), List.of()), false);
+        assertEquals(parsed.content(), body.path("messages").path(1).path("content"));
+        assertEquals("[{\"type\":\"text\",\"text\":\"Looking.\"},{\"type\":\"tool_use\",\"id\":\"toolu_8\","
+                + "\"name\":\"list_jobs\",\"input\":{}}]", body.path("messages").path(3).path("content").toString());
+    }
+
+    @Test
+    void anErrorInTheStreamIsReported() throws Exception {
+        AnthropicProvider.Events parsed = new AnthropicProvider.Events();
+        LlmException e = org.junit.jupiter.api.Assertions.assertThrows(LlmException.class, () -> parsed.add(Json.parse(
+                "{\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}")));
+        assertTrue(e.getMessage().contains("overloaded_error"), e.getMessage());
     }
 
     @Test

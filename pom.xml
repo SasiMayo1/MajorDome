@@ -30,24 +30,10 @@
   <properties>
     <jenkins.baseline>2.568</jenkins.baseline>
     <jenkins.version>${jenkins.baseline}.3</jenkins.version>
-    <anthropic-java.version>3.3.0</anthropic-java.version>
   </properties>
 
   <dependencyManagement>
     <dependencies>
-      <!-- The Anthropic SDK and OkHttp pull several Kotlin versions; align them (Jenkins enforces upper bounds). -->
-      <dependency>
-        <groupId>org.jetbrains.kotlin</groupId>
-        <artifactId>kotlin-bom</artifactId>
-        <version>1.9.25</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>com.google.errorprone</groupId>
-        <artifactId>error_prone_annotations</artifactId>
-        <version>2.50.0</version>
-      </dependency>
       <dependency>
         <groupId>io.jenkins.tools.bom</groupId>
         <artifactId>bom-${jenkins.baseline}.x</artifactId>
@@ -81,7 +67,7 @@
       <artifactId>plain-credentials</artifactId>
     </dependency>
     <dependency>
-      <!-- Jackson shared with other plugins; also used by the Anthropic SDK -->
+      <!-- Jackson shared with other plugins -->
       <groupId>org.jenkins-ci.plugins</groupId>
       <artifactId>jackson2-api</artifactId>
     </dependency>
@@ -145,11 +131,6 @@
       <groupId>org.jenkins-ci.plugins.workflow</groupId>
       <artifactId>workflow-multibranch</artifactId>
       <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>com.anthropic</groupId>
-      <artifactId>anthropic-java</artifactId>
-      <version>${anthropic-java.version}</version>
     </dependency>
     <!-- Pure-Java zstd: Ollama's Linux releases are .tar.zst, and agents have no zstd tool we can count on. -->
     <dependency>
