@@ -30,6 +30,8 @@ to the controller, not the controller itself (while a model answers it takes eve
   make every reply faster. On a CPU, the first question takes about a minute (the prompt is read once), the next
   ones 10 to 40 seconds.
 - About **4 GB of disk** under the agent's root directory (`caches/majordome-ollama`: Ollama and the models).
+- A **permanent** agent (a VM connected by SSH or inbound), not one that a cloud such as Docker starts for a build
+  and throws away: Ollama and the models must stay, and Ollama must keep running between builds.
 - The agent downloads the Ollama release (about 1.6 GB, from GitHub) and the models (from ollama.com) once. Without
   internet access, see the internal mirror in the [README](../README.md).
 - No port to open: Ollama listens on the agent's 127.0.0.1 and the controller reaches it through the agent's

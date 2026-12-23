@@ -863,10 +863,12 @@ Extension, Discord Notifier, HTTP Request.
       (il modello non li vede nemmeno), **doppia approvazione**, **conferma
       dell'utente**. Le policy dei tool di lettura restano com'erano; ogni cambio
       nell'audit log (`changes_mode`)
-- [ ] Ollama su una macchina con almeno 8 GB liberi raggiungibile dal controller,
-      non il controller stesso
-- [ ] Installazione: `mvn package` → `target/majordome.hpi`, *Gestisci Jenkins →
-      Plugin → Avanzate → Deploy plugin*
+- [ ] Un agent Linux **permanente** (non un agent Docker usa e getta: Ollama e i
+      modelli stanno in `caches/majordome-ollama` e devono restare) con almeno
+      8 GB liberi, 4 core e 4 GB di disco: MajorDome ci installa Ollama da sé
+- [x] Installazione (2026-12-23): `majordome.hpi` dalla release
+      [v0.1.0](https://github.com/SasiMayo1/MajorDome/releases/tag/v0.1.0), *Gestisci
+      Jenkins → Plugin → Avanzate → Deploy plugin*
 - [x] Pulsante **"risposta sbagliata"** (2026-12-03): sotto ogni risposta,
       con una nota facoltativa. Salva la risposta e le 12 voci di conversazione
       prima, con i segreti redatti, in `$JENKINS_HOME/majordome/feedback` (le
@@ -876,8 +878,8 @@ Extension, Discord Notifier, HTTP Request.
 - [ ] Nessun dato del lavoro nel repository pubblico: i casi presi dal pilota si
       anonimizzano (nomi di job, repository, host, persone)
   - [x] **Guida del pilota** (2026-12-23, [PILOT.md](PILOT.md)): cosa dire a chi
-        gestisce l'istanza, la macchina per Ollama (8 GB, 4 core, porta 11434
-        aperta solo al controller), installazione, configurazione in sola lettura
+        gestisce l'istanza, l'agent per il modello (8 GB, 4 core; Ollama lo
+        installa MajorDome, nessuna porta da aprire), disinstallazione, installazione, configurazione in sola lettura
         con il pacchetto `build-errors`, cosa fare durante il pilota e dopo
   - [x] **`tools/feedback_to_cases.py`** (2026-12-23): dalle risposte segnalate
         come sbagliate a bozze di casi del benchmark, con nomi inventati (URL,
