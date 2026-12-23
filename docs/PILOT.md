@@ -39,11 +39,9 @@ An Ollama the company already runs works too: put its URL in section 4 instead o
 
 ## 3. Install the plugin
 
-```bash
-mvn -o package -DskipTests        # writes target/majordome.hpi
-```
-
-*Manage Jenkins → Plugins → Advanced settings → Deploy plugin*, choose `majordome.hpi`, then restart Jenkins.
+Download `majordome.hpi` from the [latest release](https://github.com/SasiMayo1/MajorDome/releases/latest)
+(and check it against `majordome.hpi.sha256`: `sha256sum -c majordome.hpi.sha256`), then *Manage Jenkins →
+Plugins → Advanced settings → Deploy plugin*, choose `majordome.hpi`, and restart Jenkins.
 
 ## 4. Configure it
 

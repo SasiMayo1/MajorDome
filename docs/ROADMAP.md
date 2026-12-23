@@ -913,7 +913,12 @@ Extension, Discord Notifier, HTTP Request.
       sono caricati da un test (`ConfigurationAsCodeTest`): se la guida e il
       codice divergono, la build fallisce
 - [ ] Screenshot per il README e la pagina del plugin (serve Jenkins avviato)
-- [ ] Prima release: dopo l'hosting, versioni JEP-229 (`${changelist}`,
+- [x] Release su GitHub (2026-12-23): un tag `v<x.y.z>` avvia
+      `.github/workflows/release.yml`, che compila quella versione
+      (`versions:set`), esegue tutti i test e pubblica la release con
+      `majordome.hpi` e il suo SHA-256. Ogni build di `main` tiene il `.hpi`
+      come artifact per 30 giorni. Per il pilota, prima dell'update center
+- [ ] Update center: dopo l'hosting, versioni JEP-229 (`${changelist}`,
       `.mvn/extensions.xml` con git-changelist) e il workflow `cd.yaml` di
       jenkinsci, che pubblicano su incrementals e sull'update center a ogni
       merge con etichetta. Non impostati ora: servono i segreti dell'organizzazione

@@ -21,6 +21,13 @@ jobs:
           cache: maven
       - name: Build and test
         run: mvn -B -ntp verify -DforkCount=2
+      - name: Plugin
+        if: success() && github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: majordome-hpi
+          path: target/majordome.hpi
+          retention-days: 30
       - name: Test reports
         if: failure()
         uses: actions/upload-artifact@v4

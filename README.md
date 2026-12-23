@@ -111,7 +111,9 @@ questions that share no word with the right guide, it lifts the guides the assis
 
 ## Setup
 
-1. Install the plugin.
+1. Install the plugin: download `majordome.hpi` from the
+   [latest release](https://github.com/SasiMayo1/MajorDome/releases/latest) (its SHA-256 is next to it), then
+   *Manage Jenkins → Plugins → Advanced settings → Deploy plugin* and restart Jenkins.
 2. *Manage Jenkins → Credentials*: add a **Secret text** with the provider API key (if needed).
 3. *Manage Jenkins → System → MajorDome*: choose the provider, model and credential.
 4. Grant **MajorDome/Use** to the users who may chat (administrators have it implicitly).
@@ -166,6 +168,11 @@ mvn verify        # build + tests (add -DforkCount=3 to run test classes in para
 mvn hpi:run       # Jenkins with the plugin at http://localhost:8080/jenkins/
 mvn test -Pbenchmark -Dmajordome.benchmark.model=qwen2.5:3b   # tool-calling benchmark, see docs/BENCHMARK.md
 ```
+
+Every build of `main` keeps its `majordome.hpi` for 30 days as the `majordome-hpi` artifact of the CI run
+(GitHub login needed). **To release**, push a tag `v<major>.<minor>.<patch>` (e.g. `git tag v0.1.0 && git push
+origin v0.1.0`, or create it on GitHub's *New release* page): the Release workflow builds that version, runs
+every test and publishes the release with `majordome.hpi` and `majordome.hpi.sha256`.
 
 On Windows, build inside WSL from a clone in the Linux filesystem (e.g. `~/src/MajorDome`), not from
 `/mnt/c`: Jenkins tests touch thousands of small files, and across the Windows filesystem the build
