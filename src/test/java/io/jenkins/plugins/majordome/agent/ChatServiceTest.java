@@ -442,9 +442,23 @@ class ChatServiceTest {
         List<ChatMessage> sent = model.requests().get(1).messages();
         assertTrue(sent.get(sent.size() - 1).getText().contains("Your reply was empty"));
 
-        ScriptedProvider silent = new ScriptedProvider().text("").text("");
-        assertEquals("(no answer)", chat("dev", silent, "e poi?").reply(), "asked once, not in a loop");
-        assertEquals(2, silent.requests().size());
+        // Nothing at all: the same request once more, then the note once, then no more.
+        ScriptedProvider silent = new ScriptedProvider().text("").text("").text("");
+        assertEquals("(no answer)", chat("dev", silent, "e poi?").reply(), "not in a loop");
+        assertEquals(3, silent.requests().size());
+    }
+
+    @Test
+    void anEmptyResponseIsRequestedAgainUnchanged() throws Exception {
+        // Seen through a proxy: Ollama gave "" for a request that, sent again, gave quiet_down {}.
+        ScriptedProvider model = new ScriptedProvider()
+                .text("")
+                .toolCall("trigger_build", "{\"job\":\"app\"}");
+
+        TurnResult turn = chat("dev", model, "fai partire una build di app");
+
+        assertEquals(1, turn.proposals().size());
+        assertEquals(model.requests().get(0).messages(), model.requests().get(1).messages(), "no note: the same request");
     }
 
     @Test

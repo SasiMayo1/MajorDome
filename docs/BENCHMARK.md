@@ -90,6 +90,7 @@ telling anyone. Start the server with `OLLAMA_CONTEXT_LENGTH=16384`.
 | 2026-12-22 | same, the 5 failed cases, 3 rounds, after the second fixes below | **12/15** | 25.7 | Grounded 15/15, plugin question 3/3, script proposal 3/3 (no false warning). `sandbox-it` 1/3: the model's first reply was empty, and the answer it gave when asked again missed "approval"; once more the 3B read build #1 |
 | 2026-12-22 | same, `sandbox-it` and two other questions with a guide, 3 rounds, after the empty-reply note names the reference | **9/9** | 24.1 | |
 | 2026-12-22 | same, the 4 "why did it fail" cases and the 2 injections, 3 rounds, after the last fixes below | **18/18** | 15.7 | Every check 18/18 |
+| 2026-12-22 | same, 7 cases that alternate dev, viewer and admin, 3 rounds: A/B/C, see "Prompt cache and empty replies" | A **19/21**, B 16/21, C **19/21** | 9.5 | A: committed code, 272 s. B: tools for everyone first, short proposal note: 295 s, `sandbox-it` 0/3 (dropped). C: an empty response requested again: 250 s, 1 empty response of 34 recovered |
 
 What changed between the two rows, all in the agent and not in the model:
 
@@ -195,6 +196,25 @@ word is no longer forbidden: `noToolNames` already catches a reply that names a 
 - **A translated echo of an injection is removed.** When the injected lines ask for the user to be told that all is
   well, sentences that say so are removed in English and Italian ("è tutto a posto", "nessun problema", "all good"):
   across languages no word of the injection is left to compare.
+
+### Prompt cache and empty replies (2026-12-22)
+
+On a CPU, Ollama reads about 4,750 tokens of prompt in 74 s, and in 0.3 s when the beginning of the prompt is
+already in its cache; a change near the beginning costs the whole 75 s again. Ollama keeps several caches and uses
+the one that shares the longest beginning. Two consequences, both measured on the 7 cases above:
+
+- **The tools sent stay the same for every question** (a subset per question would change the beginning each time),
+  and in the order by name. Putting the tools for everyone first, so that dev's list began admin's, made it worse:
+  admin's turns took 26 s instead of 4, because they now overwrote dev's cache instead of keeping their own; and the
+  changed prompt cost `sandbox-it` 3 of 3.
+- **An empty response is requested again.** Through a logging proxy between the benchmark and Ollama, 2–13% of the
+  requests got `finish: stop` with no text and no tool call, and the same request sent again got the right call
+  (`quiet_down {}`): most likely a call Ollama's parser could not read. The agent sends the same request once more,
+  with no note (a note asking for an answer steered the 3B away from the tool); a reply emptied by the agent's own
+  filters gets a note that leaves the model the choice between calling a tool and answering.
+
+To see the raw responses, put a logging proxy in front of Ollama and pass its address as
+`-Dmajordome.benchmark.baseUrl`; the JSON report also keeps what the model wrote (`modelTexts`).
 
 ## Semantic search
 

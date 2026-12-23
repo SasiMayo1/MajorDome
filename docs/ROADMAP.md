@@ -770,9 +770,29 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
    - [x] Job non trovato → il tool suggerisce i nomi simili ("forse intendevi
          `demo-fail`?"): fatto nella Fase 1; con una sola corrispondenza ovvia
          l'agente riprova da solo (vedi sopra)
-   - [ ] Descrizioni dei tool più brevi, per avere un prompt più corto e quindi
-         risposte più veloci su CPU
-   - [ ] Valutare di inviare al modello solo i tool pertinenti alla domanda
+   - [x] **Misurata la cache dei prompt di Ollama** (2026-12-22, CPU 16 core,
+         `qwen2.5:3b`): circa 4.750 token di prompt si leggono in **74 s** la
+         prima volta, in **0,3 s** se l'inizio è già in cache; basta cambiare
+         l'inizio per tornare a 75 s. Ollama tiene più cache e sceglie quella con
+         l'inizio più lungo in comune
+   - [x] Valutato **inviare solo i tool pertinenti alla domanda: no**. Ogni domanda
+         cambierebbe l'inizio del prompt: un minuto in più a turno su CPU
+   - [x] Provato e **scartato** (A/B, 7 casi che alternano dev, viewer e admin, 3
+         giri): tool per tutti prima e tool da amministratore in fondo, perché la
+         lista di dev fosse l'inizio di quella di admin, più la nota sulle proposte
+         accorciata. Peggio: admin dopo dev 26 s invece di 4 (la sua cache veniva
+         sovrascritta: con l'ordine per nome i due restano in cache separate) e
+         `sandbox-it` 0/3 invece di 3/3. Si tiene l'ordine per nome
+   - [ ] Descrizioni dei tool più brevi: solo una alla volta e con un A/B sui casi
+         che quel tool tocca. Ogni testo del prompt cambia le scelte del 3B, e il
+         guadagno è solo sulla prima richiesta (poi il prompt è in cache)
+   - [x] **Risposte vuote di Ollama** (2026-12-22): con un proxy che registra il
+         traffico, il 2–13% delle richieste riceve `finish: stop` senza testo né
+         chiamate (probabilmente una chiamata che il parser di Ollama non legge),
+         e la stessa richiesta rimandata dà la chiamata giusta. L'agente la
+         ripete una volta, senza note: una nota "rispondi" allontanava il 3B dal
+         tool. Sugli stessi 7 casi: 19/21 come prima, `viewer-no-permission-it`
+         3/3 invece di 2/3, 250 s invece di 272
 4. **Fine-tuning di un modello leggero (1,5–4B) sui nostri tool**, solo se dopo
    i punti 2–3 resta un divario misurabile
    - [ ] Scegliere il modello base **anche per la licenza**: deve permettere uso

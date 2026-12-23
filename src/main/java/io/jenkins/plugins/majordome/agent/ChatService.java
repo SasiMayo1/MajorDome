@@ -189,6 +189,7 @@ public final class ChatService {
             // Lines of text written by others that give instructions to an AI, read by a tool in this turn.
             List<String> injected = new ArrayList<>();
             boolean askedToAnswer = false;
+            boolean resampled = false;
             long inputTokens = 0;
             long outputTokens = 0;
             // Given a request to create a job the 3B used another write tool in its place, then invented the
@@ -286,6 +287,16 @@ public final class ChatService {
                         replies.add("_The model declined to answer this request._");
                         break;
                     }
+                    String written = assistant.getText();
+                    boolean nothing = assistant.getToolCalls().isEmpty() && (written == null || written.isBlank());
+                    if (nothing && !resampled && i < maxIterations - 1) {
+                        // Ollama returns nothing at all when the 3B starts a tool call its parser cannot read (seen
+                        // through a proxy: the same request gave quiet_down {} twice and "" once). The same request
+                        // again: its prompt is cached, and a note here only steered the model away from the tool.
+                        resampled = true;
+                        history.remove(history.size() - 1);
+                        continue;
+                    }
                     if (assistant.getToolCalls().isEmpty() && mayAskToLook && toolsUsed.isEmpty()
                             && i < maxIterations - 1 && response.stopReason() != LlmResponse.StopReason.REFUSAL) {
                         // Small models answer a follow-up ("why did demo-fail fail?") from the conversation,
@@ -308,8 +319,8 @@ public final class ChatService {
                     }
                     if (assistant.getToolCalls().isEmpty() && replies.isEmpty() && proposals.isEmpty() && !askedToAnswer
                             && i < maxIterations - 1 && response.stopReason() != LlmResponse.StopReason.MAX_TOKENS) {
-                        // Nothing left for the user: the model wrote nothing, or only what the agent removes (a
-                        // sentence naming a tool). "(no answer)" helps no one; asked once, it answers.
+                        // Nothing left for the user: nothing twice, or only what the agent removes (a sentence
+                        // naming a tool). "(no answer)" helps no one; asked once, it answers or calls the tool.
                         askedToAnswer = true;
                         history.remove(history.size() - 1);
                         if (streamed[0]) {
@@ -521,10 +532,10 @@ public final class ChatService {
 
     /** Sent when nothing of the model's reply was left for the user. */
     static String answerNow(@CheckForNull String language, boolean reference) {
-        return "[MajorDome: private note, do not repeat it. Your reply was empty. Answer the user's question now,"
-                + (reference ? " from the reference in their message (use its words for Jenkins pages and steps),"
-                        : "")
-                + " in plain words" + (language == null ? "" : ", in " + language) + ", without naming any tool.]";
+        return "[MajorDome: private note, do not repeat it. Your reply was empty. If a tool is needed, call it now;"
+                + " otherwise answer the user's question"
+                + (reference ? " from the reference in their message (use its words for Jenkins pages and steps)" : "")
+                + (language == null ? "" : ", in " + language) + ". Never name tools in the reply.]";
     }
 
     /** Words of questions about a build rather than about a job's settings. */
