@@ -28,12 +28,10 @@ public class SearchJenkinsDocsTool extends ReadTool {
 
     @Override
     public String getDescription() {
-        return "Search the Jenkins reference: guides on Jenkinsfile syntax (declarative and scripted), agents,"
-                + " credentials, parameters, triggers, shared libraries, plugins, administration, security,"
-                + " the REST API and common error messages, plus the Pipeline steps installed on this Jenkins"
-                + " with their parameters. Use it for general Jenkins questions (how to do something, what an"
-                + " error means, exact syntax) before answering, so examples are correct. Query with a few"
-                + " keywords, e.g. 'withCredentials username password' or 'cron trigger'.";
+        return "Search the Jenkins guides (Jenkinsfile syntax, credentials, triggers, plugins, administration,"
+                + " error messages) and the Pipeline steps installed here. Use it for general Jenkins questions"
+                + " (how to do something, what an error means, exact syntax) before answering. Query with a few"
+                + " keywords, e.g. 'withCredentials username password'.";
     }
 
     @Override

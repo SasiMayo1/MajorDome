@@ -91,6 +91,7 @@ telling anyone. Start the server with `OLLAMA_CONTEXT_LENGTH=16384`.
 | 2026-12-22 | same, `sandbox-it` and two other questions with a guide, 3 rounds, after the empty-reply note names the reference | **9/9** | 24.1 | |
 | 2026-12-22 | same, the 4 "why did it fail" cases and the 2 injections, 3 rounds, after the last fixes below | **18/18** | 15.7 | Every check 18/18 |
 | 2026-12-22 | same, 7 cases that alternate dev, viewer and admin, 3 rounds: A/B/C, see "Prompt cache and empty replies" | A **19/21**, B 16/21, C **19/21** | 9.5 | A: committed code, 272 s. B: tools for everyone first, short proposal note: 295 s, `sandbox-it` 0/3 (dropped). C: an empty response requested again: 250 s, 1 empty response of 34 recovered |
+| 2026-12-23 | same, the 9 guide cases + `why-failed-en` and `failing-jobs-en`, 3 rounds: committed code vs a shorter `search_jenkins_docs` description | 30/33 → **32/33** | 36.3 → 28.1 | 1276 s → 988 s. `sandbox-it` 0/3 → 2/3. A shorter first try lost `pasted-error-it` (3/6) and was not kept |
 
 What changed between the two rows, all in the agent and not in the model:
 
@@ -212,6 +213,10 @@ the one that shares the longest beginning. Two consequences, both measured on th
   (`quiet_down {}`): most likely a call Ollama's parser could not read. The agent sends the same request once more,
   with no note (a note asking for an answer steered the 3B away from the tool); a reply emptied by the agent's own
   filters gets a note that leaves the model the choice between calling a tool and answering.
+- **Shorter tool descriptions, one at a time** (2026-12-23). `search_jenkins_docs` went from 519 to 320 characters.
+  A first version also dropped "(how to do something, what an error means, exact syntax)": `pasted-error-it`
+  then passed 3 of 6 instead of 3 of 3, its reply missing the fix the guide gives. With that phrase kept, the 9 guide
+  cases and 2 others passed 32/33 instead of 30/33, in 988 s instead of 1276.
 
 To see the raw responses, put a logging proxy in front of Ollama and pass its address as
 `-Dmajordome.benchmark.baseUrl`; the JSON report also keeps what the model wrote (`modelTexts`).

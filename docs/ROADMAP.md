@@ -786,6 +786,12 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
    - [ ] Descrizioni dei tool più brevi: solo una alla volta e con un A/B sui casi
          che quel tool tocca. Ogni testo del prompt cambia le scelte del 3B, e il
          guadagno è solo sulla prima richiesta (poi il prompt è in cache)
+     - [x] `search_jenkins_docs` (2026-12-23): 519 → 320 caratteri. Sui 9 casi con
+           una guida e 2 di controllo, 3 giri: **32/33 invece di 30/33, 988 s invece
+           di 1276**. La prima versione, senza "what an error means, exact syntax",
+           perdeva `pasted-error-it` (3/6): quella frase resta
+     - [ ] Le prossime per lunghezza: `get_pipeline_stages` (359), `diagnose_build`
+           (306), `get_test_results` (286)
    - [x] **Risposte vuote di Ollama** (2026-12-22): con un proxy che registra il
          traffico, il 2–13% delle richieste riceve `finish: stop` senza testo né
          chiamate (probabilmente una chiamata che il parser di Ollama non legge),
