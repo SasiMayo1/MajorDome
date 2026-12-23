@@ -17,9 +17,8 @@ The person who manages the instance decides. What to tell them:
   `$JENKINS_HOME/majordome/`.
 - **What it cannot do in the pilot**: change anything. In read-only mode the model does not even see the tools that
   change Jenkins (start, stop, configure). Outside the pilot, a change is only ever a proposal that a person confirms.
-- **How to stop it**: switch MajorDome off on *Manage Jenkins → System → MajorDome* (or uninstall the plugin); its
-  data is in `$JENKINS_HOME/majordome/`, deleted with the folder. Every admin action is in an audit log with a hash
-  chain (*Manage Jenkins → MajorDome → Audit log*).
+- **How to stop it**: switch MajorDome off on *Manage Jenkins → System → MajorDome*, or uninstall it (section 7).
+  Every admin action is in an audit log with a hash chain (*Manage Jenkins → MajorDome → Audit log*).
 - **What it needs**: Jenkins 2.568 or later, Java 17 or 21 (the controller's), and an agent for the model below.
 
 ## 2. An agent for the model
@@ -87,3 +86,29 @@ they should not leave the company unless it allows it. Every week or two:
 4. Delete the reports from the controller once they are cases or not useful.
 
 The pilot also says which knowledge packs to write next: the errors that come back in the reports.
+
+## 7. Uninstalling it
+
+In this order: Ollama first, while the plugin is still there to stop it.
+
+1. *Manage Jenkins → MajorDome → Local model*, under *Ollama installed by MajorDome*: **Remove (models too)**. It
+   stops Ollama on the agent and deletes `<agent root>/caches/majordome-ollama` (Ollama and the models, about 4 GB).
+2. *Manage Jenkins → Plugins → Installed plugins*: **Uninstall** MajorDome, then restart Jenkins.
+3. Jenkins keeps a removed plugin's data. To delete it, in `$JENKINS_HOME`:
+   - the `majordome/` folder: conversations, "wrong answer" reports, audit log, knowledge packs, embeddings,
+     usage statistics (keep a copy of `majordome/audit.jsonl` if the company wants the record);
+   - `io.jenkins.plugins.majordome.MajorDomeConfiguration.xml` and
+     `io.jenkins.plugins.majordome.local.ManagedOllama.xml`.
+4. If they were used: the *Secret text* credential with a cloud provider's API key (*Manage Jenkins → Credentials*),
+   and the `majordome:` section of the JCasC file, which would otherwise fail at the next start.
+
+The **MajorDome/Use** permission goes with the plugin; a matrix authorization strategy may keep a harmless
+leftover line in its configuration.
+
+If the plugin was uninstalled before Ollama was removed, Ollama keeps running on the agent until it reboots
+(nothing starts it again). On the agent, in its root directory:
+
+```bash
+kill $(cut -d' ' -f1 caches/majordome-ollama/ollama.pid)
+rm -rf caches/majordome-ollama
+```

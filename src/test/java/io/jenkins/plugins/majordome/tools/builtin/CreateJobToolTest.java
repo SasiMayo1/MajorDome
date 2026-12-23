@@ -77,6 +77,9 @@ class CreateJobToolTest {
                 "{\"name\":\"other\",\"type\":\"multibranch\",\"repository\":\"di test\"}"))));
         assertTrue(notUrl.getMessage().contains("not a Git repository URL"), notUrl.getMessage());
         assertThrows(ToolException.class, () -> as("dev", () -> tool.preview(Json.parse(args))), "already exists");
+        // The branch scan started by the creation still writes in jobs/test/indexing: without waiting for it,
+        // JenkinsRule may fail to delete JENKINS_HOME (DirectoryNotEmptyException, seen in CI).
+        j.waitUntilNoActivity();
     }
 
     @Test
