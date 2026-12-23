@@ -875,6 +875,18 @@ Extension, Discord Notifier, HTTP Request.
       con nomi inventati
 - [ ] Nessun dato del lavoro nel repository pubblico: i casi presi dal pilota si
       anonimizzano (nomi di job, repository, host, persone)
+  - [x] **Guida del pilota** (2026-12-23, [PILOT.md](PILOT.md)): cosa dire a chi
+        gestisce l'istanza, la macchina per Ollama (8 GB, 4 core, porta 11434
+        aperta solo al controller), installazione, configurazione in sola lettura
+        con il pacchetto `build-errors`, cosa fare durante il pilota e dopo
+  - [x] **`tools/feedback_to_cases.py`** (2026-12-23): dalle risposte segnalate
+        come sbagliate a bozze di casi del benchmark, con nomi inventati (URL,
+        host, email, IP, percorsi, l'utente, e i nomi in `names.txt`); elenca le
+        parole rimaste che sembrano nomi. Da eseguire su una macchina aziendale:
+        le segnalazioni non escono
+- [ ] Il `.hpi` pesa 43 MB, di cui 40 dell'SDK di Anthropic
+      (`anthropic-java-core`): prima del rilascio, un client HTTP come quello
+      OpenAI-compatibile o un plugin "api" separato
 
 ### Fase 4 — Open source e rilascio
 - [x] CI (2026-12-03): GitHub Actions (`.github/workflows/ci.yml`: JDK 21,
