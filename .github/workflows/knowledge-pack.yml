@@ -1,0 +1,43 @@
+name: knowledge-pack
+
+# Pushing a tag like knowledge-build-errors-1 zips knowledge-packs/build-errors with tools/knowledge_pack_zip.py
+# (always the same bytes for the same files) and publishes it as a GitHub release, with its SHA-256: the URL and
+# hash in src/main/resources/io/jenkins/plugins/majordome/knowledge/catalog.json. The workflow fails when the
+# hash differs from the catalog's, so that the catalog never points at a zip it would refuse.
+on:
+  push:
+    tags: ['knowledge-*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip the pack
+        id: pack
+        run: |
+          # knowledge-<id>-<version>: the id may contain dashes, the version may not.
+          rest="${GITHUB_REF_NAME#knowledge-}"
+          id="${rest%-*}"
+          version="${rest##*-}"
+          test -f "knowledge-packs/$id/pack.json" || { echo "::error::no knowledge-packs/$id/pack.json"; exit 1; }
+          python3 -I tools/knowledge_pack_zip.py "knowledge-packs/$id" "$id.zip"
+          sha256sum "$id.zip" | tee "$id.zip.sha256"
+          expected="$(python3 -I -c "import json,sys; c=json.load(open('src/main/resources/io/jenkins/plugins/majordome/knowledge/catalog.json')); print(next(p['sha256'] for p in c['packs'] if p['id']==sys.argv[1] and p['version']==sys.argv[2]))" "$id" "$version")"
+          actual="$(cut -d' ' -f1 "$id.zip.sha256")"
+          if [ "$expected" != "$actual" ]; then
+            echo "::error::the zip's SHA-256 is $actual, catalog.json says $expected"
+            exit 1
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "${{ steps.pack.outputs.id }}.zip" "${{ steps.pack.outputs.id }}.zip.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Knowledge pack ${{ steps.pack.outputs.id }} (${GITHUB_REF_NAME##*-})" \
+            --notes "Guides MajorDome installs from Manage Jenkins → MajorDome → Knowledge. Not a MajorDome release."

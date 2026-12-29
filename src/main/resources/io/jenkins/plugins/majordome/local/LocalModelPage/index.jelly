@@ -1,0 +1,306 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+  <l:layout title="${%title}" permission="${app.ADMINISTER}" type="one-column">
+    <j:set var="managed" value="${it.managed}"/>
+    <j:if test="${it.downloading or managed.busy}">
+      <l:header>
+        <meta http-equiv="refresh" content="3"/>
+      </l:header>
+    </j:if>
+    <l:main-panel>
+      <l:app-bar title="${%title}"/>
+      <p>${%intro}</p>
+
+      <j:set var="error" value="${request2.getParameter('error')}"/>
+      <j:if test="${error != null}">
+        <div class="jenkins-alert jenkins-alert-danger" id="majordome-local-notice">${error}</div>
+      </j:if>
+      <j:if test="${request2.getParameter('using') != null}">
+        <div class="jenkins-alert jenkins-alert-success" id="majordome-local-notice">${%using(request2.getParameter('using'))}</div>
+      </j:if>
+      <j:if test="${request2.getParameter('deleted') != null}">
+        <div class="jenkins-alert jenkins-alert-info" id="majordome-local-notice">${%deleted(request2.getParameter('deleted'))}</div>
+      </j:if>
+
+      <j:set var="legacy" value="${it.legacyOllamaNode}"/>
+      <j:if test="${legacy != null}">
+        <div class="jenkins-alert jenkins-alert-warning" id="majordome-legacy-ollama">
+          ${%legacy(legacy)}
+          <form method="post" action="removeLegacyOllama" style="margin-top:.5em">
+            <button type="submit" class="jenkins-button">${%legacy.remove}</button>
+          </form>
+        </div>
+      </j:if>
+
+      <h2>${%engine.title}</h2>
+      <div id="majordome-managed">
+        <j:if test="${managed.busy}">
+          <div class="jenkins-alert jenkins-alert-info" id="majordome-engine-progress">
+            <j:choose>
+              <j:when test="${managed.phase() == 'downloading'}">
+                ${%engine.downloading(managed.downloading(), managed.nodeLabel, managed.downloadedMb, managed.totalMb)}
+                <progress max="100" value="${managed.percent >= 0 ? managed.percent : 0}" style="width:100%"/>
+                <form method="post" action="engineCancel">
+                  <button type="submit" class="jenkins-button">${%Stop}</button>
+                </form>
+              </j:when>
+              <j:otherwise>${%engine.starting(managed.nodeLabel)}</j:otherwise>
+            </j:choose>
+          </div>
+        </j:if>
+        <j:choose>
+          <j:when test="${managed.installed}">
+            <j:if test="${!managed.busy}">
+              <div class="jenkins-alert ${managed.phase() == 'running' ? 'jenkins-alert-success' : 'jenkins-alert-danger'}" id="majordome-engine-state">
+                <j:choose>
+                  <j:when test="${managed.phase() == 'running'}">${%engine.running(managed.version(), managed.nodeLabel)}</j:when>
+                  <j:otherwise>${%engine.notRunning(managed.version(), managed.nodeLabel)}</j:otherwise>
+                </j:choose>
+                <j:if test="${managed.error() != null}"><br/>${managed.error()}</j:if>
+              </div>
+              <j:if test="${managed.avx}">
+                <div class="jenkins-alert jenkins-alert-warning" id="majordome-engine-build">${%engine.build.avx}</div>
+              </j:if>
+              <j:if test="${managed.compat}">
+                <div class="jenkins-alert jenkins-alert-warning" id="majordome-engine-build">${%engine.build.compat}</div>
+              </j:if>
+              <j:if test="${managed.running}">
+                <j:choose>
+                  <j:when test="${managed.warming()}">
+                    <p id="majordome-engine-speed">${%engine.warming}</p>
+                  </j:when>
+                  <j:when test="${managed.slow}">
+                    <div class="jenkins-alert jenkins-alert-warning" id="majordome-engine-speed">
+                      ${%engine.slow(managed.warmSecondsRounded, managed.promptTokensPerSecond)}
+                    </div>
+                  </j:when>
+                  <j:when test="${managed.warmed}">
+                    <p id="majordome-engine-speed">${%engine.warmed(managed.warmSecondsRounded, managed.promptTokensPerSecond)}</p>
+                  </j:when>
+                </j:choose>
+              </j:if>
+              <form method="post" action="startEngine" style="display:inline">
+                <button type="submit" class="jenkins-button">
+                  <j:choose>
+                    <j:when test="${managed.running}">${%engine.restart}</j:when>
+                    <j:otherwise>${%engine.start}</j:otherwise>
+                  </j:choose>
+                </button>
+              </form>
+              <form method="post" action="removeEngine" style="display:inline">
+                <button type="submit" class="jenkins-button jenkins-button--tertiary">${%engine.remove}</button>
+              </form>
+            </j:if>
+            <table class="jenkins-table" id="majordome-engine-models" style="margin-top:1em">
+              <thead>
+                <tr>
+                  <th>${%Model}</th>
+                  <th>${%Size}</th>
+                  <th>${%RAM}</th>
+                  <th>${%License}</th>
+                  <th>${%Notes}</th>
+                  <th/>
+                </tr>
+              </thead>
+              <tbody>
+                <j:forEach var="row" items="${it.managedRows}">
+                  <j:set var="m" value="${row.model()}"/>
+                  <tr id="engine-model-${m.id()}">
+                    <td>
+                      <code>${m.id()}</code>
+                      <j:if test="${row.recommended()}"> <span class="jenkins-badge">${%recommended.badge}</span></j:if>
+                      <j:if test="${row.inUse()}"> <span class="jenkins-badge jenkins-!-success-color">${%in.use}</span></j:if>
+                    </td>
+                    <td>${m.parameters()} · ${m.downloadGb()} GB</td>
+                    <td>
+                      ${%ram.min(m.minRamGb())}
+                      <j:if test="${!row.fits()}"><br/><span class="jenkins-!-warning-color">${%ram.short}</span></j:if>
+                    </td>
+                    <td><a href="${m.licenseUrl()}" target="_blank" rel="noopener noreferrer">${m.license()}</a></td>
+                    <td>${m.note()}</td>
+                    <td>
+                      <j:if test="${!managed.busy}">
+                        <j:choose>
+                          <j:when test="${row.installed()}">
+                            <j:if test="${!row.inUse()}">
+                              <form method="post" action="engineUse" style="display:inline">
+                                <input type="hidden" name="model" value="${m.id()}"/>
+                                <button type="submit" class="jenkins-button jenkins-button--primary">${%Use}</button>
+                              </form>
+                              <j:if test="${m.id() != managed.active()}">
+                                <form method="post" action="engineDelete" style="display:inline">
+                                  <input type="hidden" name="model" value="${m.id()}"/>
+                                  <button type="submit" class="jenkins-button">${%Delete}</button>
+                                </form>
+                              </j:if>
+                            </j:if>
+                          </j:when>
+                          <j:otherwise>
+                            <form method="post" action="engineDownload" style="display:inline">
+                              <input type="hidden" name="model" value="${m.id()}"/>
+                              <button type="submit" class="jenkins-button">${%Download}</button>
+                            </form>
+                          </j:otherwise>
+                        </j:choose>
+                      </j:if>
+                    </td>
+                  </tr>
+                </j:forEach>
+              </tbody>
+            </table>
+            <p class="jenkins-!-color-secondary">${%engine.models.note}</p>
+          </j:when>
+          <j:when test="${!managed.busy}">
+            <j:if test="${managed.error() != null}">
+              <div class="jenkins-alert jenkins-alert-danger" id="majordome-engine-state">${managed.error()}</div>
+            </j:if>
+            <p>${%engine.intro}</p>
+            <form method="post" action="installEngine" id="majordome-engine-install">
+              <p>
+                <label>${%engine.node}
+                  <select name="node" class="jenkins-select__input" style="max-width:20em;display:inline-block">
+                    <j:forEach var="n" items="${it.nodeChoices}">
+                      <option value="${n.name()}">${n.label()}</option>
+                    </j:forEach>
+                  </select>
+                </label>
+              </p>
+              <p>
+                <label>${%engine.model}
+                  <select name="model" class="jenkins-select__input" style="max-width:28em;display:inline-block">
+                    <j:forEach var="m" items="${it.models}">
+                      <j:choose>
+                        <j:when test="${m == it.recommended}">
+                          <option value="${m.id()}" selected="selected">${m.id()} · ${m.downloadGb()} GB · ${%recommended.badge}</option>
+                        </j:when>
+                        <j:otherwise>
+                          <option value="${m.id()}">${m.id()} · ${m.downloadGb()} GB</option>
+                        </j:otherwise>
+                      </j:choose>
+                    </j:forEach>
+                  </select>
+                </label>
+              </p>
+              <button type="submit" class="jenkins-button jenkins-button--primary">${%engine.install}</button>
+            </form>
+            <p class="jenkins-!-color-secondary">${%engine.note(it.engineVersion)}</p>
+          </j:when>
+        </j:choose>
+      </div>
+
+      <h2>${%This machine}</h2>
+      <p id="majordome-machine">${%machine(it.ramGb, it.cpuCores)}
+        <j:choose>
+          <j:when test="${it.recommended != null}"> ${%recommended(it.recommended.id())}</j:when>
+          <j:otherwise> ${%too.small}</j:otherwise>
+        </j:choose>
+      </p>
+      <p class="jenkins-!-color-secondary">${%machine.note}</p>
+
+      <h2 id="ollama">${%ollama.title}</h2>
+      <j:set var="ollamaOpen" value="${request2.getParameter('url') != null or it.downloading or it.usingOllama}"/>
+      <details id="majordome-ollama" open="${ollamaOpen ? 'open' : null}">
+        <summary>${%ollama.summary}</summary>
+        <j:set var="ollama" value="${it.ollama(request2.getParameter('url'))}"/>
+        <form method="get" action="." style="margin-top:1em">
+          <input class="jenkins-input" style="max-width:30em;display:inline-block" name="url" value="${ollama.url()}"/>
+          <button type="submit" class="jenkins-button">${%Check}</button>
+        </form>
+        <j:choose>
+          <j:when test="${ollama.isReachable()}">
+            <div class="jenkins-alert jenkins-alert-success" id="majordome-ollama-ok">${%reachable(ollama.version())}</div>
+          </j:when>
+          <j:otherwise>
+            <div class="jenkins-alert jenkins-alert-warning" id="majordome-ollama-missing">
+              ${%unreachable(ollama.error())}
+              <pre>curl -fsSL https://ollama.com/install.sh | sh
+# or, with Docker:
+docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama ollama/ollama</pre>
+              ${%install.note}
+            </div>
+          </j:otherwise>
+        </j:choose>
+
+        <j:set var="d" value="${it.download}"/>
+        <j:if test="${d != null}">
+          <div id="majordome-download" class="jenkins-alert ${d.done() and d.error() == null ? 'jenkins-alert-success' : (d.error() != null ? 'jenkins-alert-danger' : 'jenkins-alert-info')}">
+            <strong>${d.model()}</strong>:
+            <j:choose>
+              <j:when test="${d.error() != null}">${%failed(d.error())}</j:when>
+              <j:when test="${d.done()}">${%downloaded}</j:when>
+              <j:when test="${d.getPercent() >= 0}">${d.status()} · ${d.getPercent()}%</j:when>
+              <j:otherwise>${d.status()}</j:otherwise>
+            </j:choose>
+            <j:if test="${!d.done()}">
+              <progress max="100" value="${d.getPercent() >= 0 ? d.getPercent() : 0}" style="width:100%"/>
+              <form method="post" action="cancel">
+                <input type="hidden" name="url" value="${ollama.url()}"/>
+                <button type="submit" class="jenkins-button">${%Stop}</button>
+              </form>
+            </j:if>
+          </div>
+        </j:if>
+
+        <table class="jenkins-table" id="majordome-models">
+          <thead>
+            <tr>
+              <th>${%Model}</th>
+              <th>${%Size}</th>
+              <th>${%RAM}</th>
+              <th>${%License}</th>
+              <th>${%Notes}</th>
+              <th/>
+            </tr>
+          </thead>
+          <tbody>
+            <j:forEach var="row" items="${it.rows(ollama)}">
+              <j:set var="m" value="${row.model()}"/>
+              <tr id="model-${m.id()}">
+                <td>
+                  <code>${m.id()}</code>
+                  <j:if test="${row.recommended()}"> <span class="jenkins-badge">${%recommended.badge}</span></j:if>
+                  <j:if test="${row.inUse()}"> <span class="jenkins-badge jenkins-!-success-color">${%in.use}</span></j:if>
+                </td>
+                <td>${m.parameters()} · ${m.downloadGb()} GB</td>
+                <td>
+                  ${%ram.min(m.minRamGb())}
+                  <j:if test="${!row.fits()}"><br/><span class="jenkins-!-warning-color">${%ram.short}</span></j:if>
+                </td>
+                <td><a href="${m.licenseUrl()}" target="_blank" rel="noopener noreferrer">${m.license()}</a></td>
+                <td>${m.note()}</td>
+                <td>
+                  <j:if test="${ollama.isReachable()}">
+                    <j:choose>
+                      <j:when test="${row.installed()}">
+                        <j:if test="${!row.inUse()}">
+                          <form method="post" action="use" style="display:inline">
+                            <input type="hidden" name="url" value="${ollama.url()}"/>
+                            <input type="hidden" name="model" value="${m.id()}"/>
+                            <button type="submit" class="jenkins-button jenkins-button--primary">${%Use}</button>
+                          </form>
+                          <form method="post" action="delete" style="display:inline">
+                            <input type="hidden" name="url" value="${ollama.url()}"/>
+                            <input type="hidden" name="model" value="${m.id()}"/>
+                            <button type="submit" class="jenkins-button">${%Delete}</button>
+                          </form>
+                        </j:if>
+                      </j:when>
+                      <j:when test="${!it.downloading}">
+                        <form method="post" action="download" style="display:inline">
+                          <input type="hidden" name="url" value="${ollama.url()}"/>
+                          <input type="hidden" name="model" value="${m.id()}"/>
+                          <button type="submit" class="jenkins-button">${%Download}</button>
+                        </form>
+                      </j:when>
+                    </j:choose>
+                  </j:if>
+                </td>
+              </tr>
+            </j:forEach>
+          </tbody>
+        </table>
+        <p class="jenkins-!-color-secondary">${%license.note}</p>
+      </details>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

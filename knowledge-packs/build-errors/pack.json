@@ -1,0 +1,6 @@
+{
+  "id": "build-errors",
+  "title": "Build tool errors: Maven, Gradle, npm, Python, Go, Docker, network",
+  "version": "1",
+  "license": "MIT (written for MajorDome)"
+}

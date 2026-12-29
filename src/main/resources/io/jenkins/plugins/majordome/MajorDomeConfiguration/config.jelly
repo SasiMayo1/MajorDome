@@ -1,0 +1,56 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:f="/lib/form">
+  <f:section title="MajorDome">
+    <f:entry field="enabled">
+      <f:checkbox title="${%Enable the AI assistant}" default="true"/>
+    </f:entry>
+    <f:dropdownDescriptorSelector field="provider" title="${%Model provider}"/>
+    <f:entry field="allowBuildLogs">
+      <f:checkbox title="${%allowBuildLogs}" default="true"/>
+    </f:entry>
+    <f:entry field="prepareDiagnoses">
+      <f:checkbox title="${%prepareDiagnoses}"/>
+    </f:entry>
+    <f:entry field="fourEyesAfterUntrusted">
+      <f:checkbox title="${%fourEyesAfterUntrusted}"/>
+    </f:entry>
+    <f:entry field="showFloatingWidget">
+      <f:checkbox title="${%Show the chat button on every page}" default="true"/>
+    </f:entry>
+    <f:entry title="${%monthlyTokenBudget}" field="monthlyTokenBudget">
+      <f:number default="0" min="0"/>
+    </f:entry>
+    <f:entry title="${%budgetOverrides}" field="budgetOverrides" description="${%budgetOverrides.description}">
+      <f:textarea/>
+    </f:entry>
+    <f:entry title="${%conversationRetentionDays}" field="conversationRetentionDays">
+      <f:number default="0" min="0"/>
+    </f:entry>
+    <f:entry title="${%incidentJobs}" field="incidentJobs">
+      <f:number default="3" min="0"/>
+    </f:entry>
+    <f:entry title="${%incidentMinutes}" field="incidentMinutes">
+      <f:number default="30" min="1"/>
+    </f:entry>
+    <f:entry title="${%toolPolicies}" description="${%toolPolicies.description}">
+      <f:repeatableProperty field="toolPolicies" add="${%Add a tool policy}" minimum="0"/>
+    </f:entry>
+    <f:advanced>
+      <f:entry title="${%embeddingModel}" field="embeddingModel" description="${%embeddingModel.description}">
+        <f:textbox/>
+      </f:entry>
+      <f:entry title="${%Max tool steps per message}" field="maxToolIterations">
+        <f:number default="10" min="1" max="50"/>
+      </f:entry>
+      <f:entry title="${%proposalTtl}" field="proposalTtlMinutes">
+        <f:number default="10" min="1" max="120"/>
+      </f:entry>
+      <f:entry title="${%inputCost}" field="inputCostPerMillionTokens">
+        <f:textbox default="0"/>
+      </f:entry>
+      <f:entry title="${%Price of 1 million output tokens}" field="outputCostPerMillionTokens">
+        <f:textbox default="0"/>
+      </f:entry>
+    </f:advanced>
+  </f:section>
+</j:jelly>

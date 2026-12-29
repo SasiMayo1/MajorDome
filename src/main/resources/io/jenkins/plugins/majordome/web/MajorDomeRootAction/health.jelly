@@ -1,0 +1,127 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+  <l:layout title="${%title}" type="one-column">
+    <l:main-panel>
+      <l:app-bar title="${%title}"/>
+      <p style="opacity: 0.75">${%intro}</p>
+      <j:set var="h" value="${it.health}"/>
+      <j:if test="${h.truncated}">
+        <div class="jenkins-alert jenkins-alert-warning">${%truncated}</div>
+      </j:if>
+
+      <h2>${%failing.title}</h2>
+      <j:choose>
+        <j:when test="${h.failing.isEmpty()}"><p id="majordome-health-no-failing">${%failing.none}</p></j:when>
+        <j:otherwise>
+          <table class="jenkins-table jenkins-table--small" id="majordome-health-failing">
+            <thead><tr><th>${%Job}</th><th>${%Result}</th><th>${%failing.since}</th><th/></tr></thead>
+            <tbody>
+              <j:forEach var="f" items="${h.failing}">
+                <tr>
+                  <td><a href="${rootURL}/${f.url()}">${f.job()}</a></td>
+                  <td>${f.result()}</td>
+                  <td>${%failing.streak(f.since(), f.inARow())}</td>
+                  <td><a href="${rootURL}/${f.url()}lastCompletedBuild/">${%failing.open}</a></td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+        </j:otherwise>
+      </j:choose>
+
+      <j:set var="incidents" value="${h.incidents}"/>
+      <j:if test="${!incidents.isEmpty()}">
+        <h2>${%incidents.title}</h2>
+        <table class="jenkins-table jenkins-table--small" id="majordome-health-incidents">
+          <thead><tr><th>${%incidents.when}</th><th>${%same.error}</th><th>${%same.jobs}</th></tr></thead>
+          <tbody>
+            <j:forEach var="i" items="${incidents}">
+              <tr>
+                <td>${%incidents.ago(i.ago, i.minutes)}</td>
+                <td><code>${i.example}</code></td>
+                <td>${i.jobs}</td>
+              </tr>
+            </j:forEach>
+          </tbody>
+        </table>
+        <p style="opacity: 0.75">${%incidents.help}</p>
+      </j:if>
+
+      <j:if test="${!h.sameCause.isEmpty()}">
+        <h2>${%same.title}</h2>
+        <table class="jenkins-table jenkins-table--small" id="majordome-health-same">
+          <thead><tr><th>${%same.error}</th><th>${%same.jobs}</th></tr></thead>
+          <tbody>
+            <j:forEach var="c" items="${h.sameCause}">
+              <tr>
+                <td><code>${c.example()}</code></td>
+                <td>
+                  <j:forEach var="name" items="${c.jobs()}" varStatus="st">
+                    ${name}<j:if test="${!st.last}">, </j:if>
+                  </j:forEach>
+                </td>
+              </tr>
+            </j:forEach>
+          </tbody>
+        </table>
+        <p style="opacity: 0.75">${%same.help}</p>
+      </j:if>
+
+      <h2>${%unreliable.title}</h2>
+      <j:choose>
+        <j:when test="${h.unreliable.isEmpty()}"><p>${%unreliable.none}</p></j:when>
+        <j:otherwise>
+          <table class="jenkins-table jenkins-table--small" id="majordome-health-unreliable">
+            <thead><tr><th>${%Job}</th><th>${%unreliable.failed}</th></tr></thead>
+            <tbody>
+              <j:forEach var="u" items="${h.unreliable}">
+                <tr>
+                  <td><a href="${rootURL}/${u.url()}">${u.job()}</a></td>
+                  <td>${%unreliable.count(u.failed(), u.builds(), u.percent)}</td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+        </j:otherwise>
+      </j:choose>
+
+      <h2>${%flaky.title}</h2>
+      <j:choose>
+        <j:when test="${h.flaky.isEmpty()}"><p>${%flaky.none}</p></j:when>
+        <j:otherwise>
+          <table class="jenkins-table jenkins-table--small" id="majordome-health-flaky">
+            <thead><tr><th>${%Job}</th><th>${%Test}</th><th>${%flaky.history}</th></tr></thead>
+            <tbody>
+              <j:forEach var="t" items="${h.flaky}">
+                <tr>
+                  <td><a href="${rootURL}/${t.url()}">${t.job()}</a></td>
+                  <td><code>${t.test()}</code></td>
+                  <td>${%flaky.count(t.failures(), t.builds())}</td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+          <p style="opacity: 0.75">${%flaky.help}</p>
+        </j:otherwise>
+      </j:choose>
+
+      <h2>${%slower.title}</h2>
+      <j:choose>
+        <j:when test="${h.slower.isEmpty()}"><p>${%slower.none}</p></j:when>
+        <j:otherwise>
+          <table class="jenkins-table jenkins-table--small" id="majordome-health-slower">
+            <thead><tr><th>${%Job}</th><th>${%slower.duration}</th></tr></thead>
+            <tbody>
+              <j:forEach var="s" items="${h.slower}">
+                <tr>
+                  <td><a href="${rootURL}/${s.url()}">${s.job()}</a></td>
+                  <td>${%slower.count(s.lastMinutes(), s.usualMinutes())}</td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+        </j:otherwise>
+      </j:choose>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

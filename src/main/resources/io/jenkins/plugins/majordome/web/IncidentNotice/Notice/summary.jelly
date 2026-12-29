@@ -1,0 +1,11 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson">
+  <t:summary icon="symbol-warning-outline plugin-ionicons-api">
+    <div id="majordome-incident">
+      <strong>${%title(it.count, it.minutes)}</strong>
+      <div>${%jobs}: ${it.jobs}</div>
+      <span style="opacity: 0.7">${%help}</span>
+      <a href="${rootURL}/majordome/health">${%health}</a>
+    </div>
+  </t:summary>
+</j:jelly>

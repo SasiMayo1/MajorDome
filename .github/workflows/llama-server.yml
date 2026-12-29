@@ -1,0 +1,66 @@
+name: llama-server
+
+# Pushing a tag like llama-server-b13656 builds llama.cpp's llama-server at that llama.cpp release as a static Linux program, for amd64 and arm64, each
+# fast and "compat" (for CPUs without AVX2 or ARMv8.2), plus "avx" on amd64 (AVX without AVX2), and publishes
+# the five as a GitHub release: the engine
+# that MajorDome installs on a node (ManagedLlama). The SHA-256 of each archive goes into ManagedLlama.SHA256.
+on:
+  push:
+    tags: ['llama-server-b*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      # One build that fails does not cancel the others: the release publishes those that succeeded
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        variant: ['', avx, compat]
+        exclude:
+          - runner: ubuntu-24.04-arm
+            variant: avx
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          tag="$(echo "$GITHUB_REF_NAME" | sed -E 's/^llama-server-(b[0-9]+).*$/\1/')"
+          mkdir -p out
+          docker run --rm -v "$PWD/out:/out" -v "$PWD/tools/llama-server:/build:ro" alpine:3.22 \
+            sh /build/build-static.sh "$tag" "${{ matrix.variant }}"
+      - name: Runs on glibc and on musl
+        run: |
+          cd out
+          tar -xzf llama-server-*.tar.gz
+          for image in alpine:3.22 debian:12-slim registry.access.redhat.com/ubi9/ubi-minimal; do
+            docker run --rm -v "$PWD:/x:ro" "$image" sh -c '/x/llama-server-*/llama-server --version'
+          done
+          rm -r llama-server-*/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: llama-server-${{ matrix.runner }}-${{ matrix.variant || 'fast' }}
+          path: out/*
+          retention-days: 7
+
+  release:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          cat *.sha256
+          gh release create "$GITHUB_REF_NAME" *.tar.gz *.sha256 --repo "$GITHUB_REPOSITORY" \
+            --title "llama-server ${GITHUB_REF_NAME#llama-server-} (static, for MajorDome)" \
+            --notes "llama.cpp's llama-server, built statically by tools/llama-server/build-static.sh: it runs on any Linux distribution, Alpine included. Not a MajorDome release: the engine MajorDome installs on a node."

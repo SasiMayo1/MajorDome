@@ -1,0 +1,448 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+  <l:layout title="MajorDome" permission="${app.SYSTEM_READ}" type="one-column">
+    <l:header>
+      <style>
+        .md-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.75rem; margin: 0 0 2rem; }
+        .md-tile { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.9rem 1.1rem; border-radius: 0.75rem;
+                   border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+                   color: inherit; text-decoration: none !important; }
+        a.md-tile:hover { border-color: var(--accent-color, #4f7cff); }
+        .md-tile-label { font-size: 0.8rem; opacity: 0.7; }
+        .md-tile-value { font-size: 1.15rem; font-weight: 600; overflow-wrap: anywhere; }
+        .md-tile-note { font-size: 0.85rem; opacity: 0.8; }
+        .md-ok { color: var(--success-color, #1ea446); }
+        .md-warn { color: var(--warning-color, #e7a500); }
+        .md-bad { color: var(--error-color, #e6001f); }
+        .md-section { margin: 0 0 2rem; }
+        .md-section > h2 { margin-bottom: 0.5rem; }
+        .md-modes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+        .md-modes form { margin: 0; }
+        .md-help { font-size: 0.85rem; opacity: 0.75; max-width: 60rem; }
+        details.md-section > summary { cursor: pointer; font-size: 1.4rem; font-weight: 600; margin-bottom: 0.5rem; }
+        details.md-section > summary .md-tile-note { font-weight: 400; margin-left: 0.5rem; }
+      </style>
+    </l:header>
+    <l:main-panel>
+      <l:app-bar title="MajorDome"/>
+
+      <j:set var="done" value="${request2.getParameter('done')}"/>
+      <j:set var="error" value="${request2.getParameter('error')}"/>
+      <j:choose>
+        <j:when test="${done == 'EXECUTED'}">
+          <div class="jenkins-alert jenkins-alert-success" id="majordome-notice">${%The change was approved and executed.}</div>
+        </j:when>
+        <j:when test="${done == 'FAILED'}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%done.failed}</div>
+        </j:when>
+        <j:when test="${done == 'REJECTED'}">
+          <div class="jenkins-alert jenkins-alert-info" id="majordome-notice">${%The change was denied. The user who asked for it will see it in the chat.}</div>
+        </j:when>
+        <j:when test="${error == 'NOT_YOURS'}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%Another administrator must approve your request.}</div>
+        </j:when>
+        <j:when test="${error == 'EXPIRED'}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%This request has expired.}</div>
+        </j:when>
+        <j:when test="${error != null}">
+          <div class="jenkins-alert jenkins-alert-danger" id="majordome-notice">${%This request was already decided by another administrator.}</div>
+        </j:when>
+      </j:choose>
+
+      <!-- At a glance: each tile says how things are and leads to where they are changed. -->
+      <j:set var="s" value="${it.status}"/>
+      <j:set var="mode" value="${it.changesMode}"/>
+      <j:set var="waiting" value="${it.waiting}"/>
+      <j:set var="broken" value="${it.brokenAuditLine}"/>
+      <div class="md-tiles" id="majordome-status">
+        <a class="md-tile" href="${rootURL}/manage/configure#majordome" id="majordome-tile-model">
+          <span class="md-tile-label">${%tile.model}</span>
+          <j:choose>
+            <j:when test="${!s.enabled()}">
+              <span class="md-tile-value md-warn">${%tile.model.off}</span>
+            </j:when>
+            <j:when test="${s.provider() == null}">
+              <span class="md-tile-value md-bad">${%tile.model.none}</span>
+              <span class="md-tile-note">${%tile.model.setup}</span>
+            </j:when>
+            <j:otherwise>
+              <span class="md-tile-value">${s.model() != null ? s.model() : s.provider()}</span>
+              <span class="md-tile-note">
+                <j:choose>
+                  <j:when test="${s.local()}">${%tile.model.local}</j:when>
+                  <j:otherwise>${s.provider()}</j:otherwise>
+                </j:choose>
+              </span>
+            </j:otherwise>
+          </j:choose>
+        </a>
+        <j:if test="${it.administrator}">
+          <a class="md-tile" href="local/" id="majordome-local-link">
+            <span class="md-tile-label">${%tile.engine}</span>
+            <j:choose>
+              <j:when test="${!s.engineInstalled}">
+                <span class="md-tile-value">${%tile.engine.none}</span>
+                <span class="md-tile-note">${%tile.engine.install}</span>
+              </j:when>
+              <j:when test="${s.engineRunning}">
+                <span class="md-tile-value md-ok">${%tile.engine.running}</span>
+                <span class="md-tile-note">${s.engineNode()}</span>
+              </j:when>
+              <j:otherwise>
+                <span class="md-tile-value md-bad">${%tile.engine.stopped}</span>
+                <span class="md-tile-note">${s.engineNode()}</span>
+              </j:otherwise>
+            </j:choose>
+          </a>
+        </j:if>
+        <a class="md-tile" href="#changes">
+          <span class="md-tile-label">${%tile.changes}</span>
+          <span class="md-tile-value">
+            <j:choose>
+              <j:when test="${mode == 'READ_ONLY'}">${%changes.to.READ_ONLY}</j:when>
+              <j:when test="${mode == 'FOUR_EYES'}">${%changes.to.FOUR_EYES}</j:when>
+              <j:when test="${mode == 'ENABLED'}">${%changes.to.ENABLED}</j:when>
+              <j:otherwise>${%changes.to.MIXED}</j:otherwise>
+            </j:choose>
+          </span>
+        </a>
+        <a class="md-tile" href="#approvals">
+          <span class="md-tile-label">${%Waiting for approval}</span>
+          <span class="md-tile-value ${waiting.isEmpty() ? '' : 'md-warn'}">${waiting.size()}</span>
+        </a>
+        <a class="md-tile" href="#usage">
+          <span class="md-tile-label">${%tile.usage(it.month)}</span>
+          <span class="md-tile-value">${%tile.tokens(s.monthTokens())}</span>
+          <span class="md-tile-note">${%tile.users(s.monthUsers())}</span>
+        </a>
+        <j:if test="${it.administrator}">
+          <j:set var="reports" value="${it.feedback}"/>
+          <a class="md-tile" href="#feedback">
+            <span class="md-tile-label">${%feedback.title}</span>
+            <span class="md-tile-value">${reports.size()}</span>
+          </a>
+        </j:if>
+        <a class="md-tile" href="#audit">
+          <span class="md-tile-label">${%Audit log}</span>
+          <j:choose>
+            <j:when test="${broken == null}"><span class="md-tile-value md-ok">${%tile.audit.ok}</span></j:when>
+            <j:otherwise><span class="md-tile-value md-bad">${%tile.audit.broken}</span></j:otherwise>
+          </j:choose>
+        </a>
+      </div>
+
+      <j:if test="${it.administrator}">
+        <section class="md-section">
+          <h2 id="changes">${%changes.title}</h2>
+          <p id="majordome-changes-mode">
+            <j:choose>
+              <j:when test="${mode == 'READ_ONLY'}">${%changes.READ_ONLY}</j:when>
+              <j:when test="${mode == 'FOUR_EYES'}">${%changes.FOUR_EYES}</j:when>
+              <j:when test="${mode == 'ENABLED'}">${%changes.ENABLED}</j:when>
+              <j:otherwise>${%changes.MIXED}</j:otherwise>
+            </j:choose>
+          </p>
+          <!-- The three modes side by side; the current one is marked and cannot be chosen again. -->
+          <div class="md-modes" role="group" aria-label="${%changes.title}">
+            <j:forEach var="m" items="READ_ONLY,FOUR_EYES,ENABLED">
+              <form method="post" action="changesMode">
+                <input type="hidden" name="mode" value="${m}"/>
+                <j:choose>
+                  <j:when test="${m == mode}">
+                    <button type="button" class="jenkins-button jenkins-button--primary" disabled="disabled" aria-pressed="true">
+                      ✓
+                      <j:choose>
+                        <j:when test="${m == 'READ_ONLY'}">${%changes.to.READ_ONLY}</j:when>
+                        <j:when test="${m == 'FOUR_EYES'}">${%changes.to.FOUR_EYES}</j:when>
+                        <j:otherwise>${%changes.to.ENABLED}</j:otherwise>
+                      </j:choose>
+                    </button>
+                  </j:when>
+                  <j:otherwise>
+                    <button type="submit" class="jenkins-button">
+                      <j:choose>
+                        <j:when test="${m == 'READ_ONLY'}">${%changes.to.READ_ONLY}</j:when>
+                        <j:when test="${m == 'FOUR_EYES'}">${%changes.to.FOUR_EYES}</j:when>
+                        <j:otherwise>${%changes.to.ENABLED}</j:otherwise>
+                      </j:choose>
+                    </button>
+                  </j:otherwise>
+                </j:choose>
+              </form>
+            </j:forEach>
+          </div>
+          <p class="md-help">${%changes.help}</p>
+        </section>
+      </j:if>
+
+      <section class="md-section">
+        <h2 id="approvals">${%Waiting for approval}</h2>
+        <j:choose>
+          <j:when test="${waiting.isEmpty()}">
+            <p class="md-help" id="majordome-no-approvals">${%No change is waiting for approval.}</p>
+          </j:when>
+          <j:otherwise>
+            <table class="jenkins-table" id="majordome-approvals">
+              <thead>
+                <tr>
+                  <th>${%Requested by}</th>
+                  <th>${%Tool}</th>
+                  <th>${%Change}</th>
+                  <th>${%Confirmed at}</th>
+                  <th>${%Expires at}</th>
+                  <th/>
+                </tr>
+              </thead>
+              <tbody>
+                <j:forEach var="r" items="${waiting}">
+                  <tr>
+                    <td>${r.requester()}</td>
+                    <td><code>${r.action().toolName()}</code></td>
+                    <td>${r.action().preview()}</td>
+                    <td>${r.requestedAt()}</td>
+                    <td>${r.expiresAt()}</td>
+                    <td>
+                      <j:choose>
+                        <j:when test="${!it.administrator}"/>
+                        <j:when test="${r.requester() == it.currentUser}">
+                          <span class="md-help">${%Another administrator must approve your request.}</span>
+                        </j:when>
+                        <j:otherwise>
+                          <form method="post" action="approve" style="display:inline">
+                            <input type="hidden" name="id" value="${r.id()}"/>
+                            <button type="submit" class="jenkins-button jenkins-button--primary">${%Approve and run}</button>
+                          </form>
+                          <form method="post" action="deny" style="display:inline">
+                            <input type="hidden" name="id" value="${r.id()}"/>
+                            <button type="submit" class="jenkins-button">${%Deny}</button>
+                          </form>
+                        </j:otherwise>
+                      </j:choose>
+                    </td>
+                  </tr>
+                </j:forEach>
+              </tbody>
+            </table>
+            <p class="md-help">${%approve.note}</p>
+          </j:otherwise>
+        </j:choose>
+      </section>
+
+      <section class="md-section">
+        <h2 id="usage">${%usage.title(it.month)}</h2>
+        <j:set var="usage" value="${it.usage(request2.getParameter('month'))}"/>
+        <j:choose>
+          <j:when test="${usage.isEmpty()}">
+            <p class="md-help">${%No usage recorded this month.}</p>
+          </j:when>
+          <j:otherwise>
+            <table class="jenkins-table jenkins-table--small" id="majordome-usage">
+              <thead>
+                <tr>
+                  <th>${%User}</th>
+                  <th>${%Requests}</th>
+                  <th>${%Input tokens}</th>
+                  <th>${%Output tokens}</th>
+                  <th>${%Total}</th>
+                  <th>${%Estimated cost}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <j:forEach var="u" items="${usage}">
+                  <tr>
+                    <td><a href="?user=${h.urlEncode(u.user())}#audit">${u.user()}</a></td>
+                    <td>${u.requests()}</td>
+                    <td>${u.inputTokens()}</td>
+                    <td>${u.outputTokens()}</td>
+                    <td>${u.tokens()}<j:set var="b" value="${it.budgetOf(u.user())}"/><j:if test="${b > 0}"> / ${b}</j:if></td>
+                    <td>${u.cost()}</td>
+                  </tr>
+                </j:forEach>
+              </tbody>
+            </table>
+          </j:otherwise>
+        </j:choose>
+      </section>
+
+      <j:if test="${it.administrator}">
+        <section class="md-section">
+          <h2 id="feedback">${%feedback.title}</h2>
+          <j:choose>
+            <j:when test="${reports.isEmpty()}">
+              <p class="md-help">${%feedback.none}</p>
+            </j:when>
+            <j:otherwise>
+              <table class="jenkins-table" id="majordome-feedback">
+                <thead>
+                  <tr>
+                    <th>${%Time}</th>
+                    <th>${%User}</th>
+                    <th>${%feedback.question}</th>
+                    <th>${%feedback.reply}</th>
+                    <th>${%feedback.note}</th>
+                    <th/>
+                  </tr>
+                </thead>
+                <tbody>
+                  <j:forEach var="r" items="${reports}">
+                    <tr>
+                      <td>${r.time()}</td>
+                      <td>${r.user()}</td>
+                      <td>${r.question()}</td>
+                      <td>${r.reply()}</td>
+                      <td>${r.note()}</td>
+                      <td>
+                        <a href="feedbackJson?id=${r.id()}" class="jenkins-button">JSON</a>
+                        <form method="post" action="deleteFeedback" style="display:inline">
+                          <input type="hidden" name="id" value="${r.id()}"/>
+                          <button type="submit" class="jenkins-button jenkins-button--tertiary">${%Delete}</button>
+                        </form>
+                      </td>
+                    </tr>
+                  </j:forEach>
+                </tbody>
+              </table>
+              <p class="md-help">${%feedback.help}</p>
+            </j:otherwise>
+          </j:choose>
+        </section>
+
+        <!-- Rarely changed: closed unless nothing is installed yet, something waits there or it was just used. -->
+        <j:set var="knowledgeError" value="${request2.getParameter('knowledgeError')}"/>
+        <j:set var="guides" value="${it.guideProposals}"/>
+        <j:set var="packs" value="${it.knowledgePacks}"/>
+        <details class="md-section" id="knowledge" open="${packs.isEmpty() or !guides.isEmpty() or knowledgeError != null ? 'open' : null}">
+          <summary>${%knowledge.title}<span class="md-tile-note">${%knowledge.summary(packs.size(), guides.size())}</span></summary>
+          <j:if test="${knowledgeError != null}">
+            <div class="jenkins-alert jenkins-alert-danger" id="majordome-knowledge-error">${knowledgeError}</div>
+          </j:if>
+          <h3>${%knowledge.proposals}</h3>
+          <j:choose>
+            <j:when test="${guides.isEmpty()}">
+              <p class="md-help" id="majordome-no-guides">${%knowledge.noProposals}</p>
+            </j:when>
+            <j:otherwise>
+              <j:forEach var="g" items="${guides}">
+                <div class="jenkins-alert jenkins-alert-info majordome-guide-proposal">
+                  <p><b>${g.title()}</b> · ${g.user()} · ${g.time()}</p>
+                  <p class="md-help">keywords: ${g.keywords()}</p>
+                  <pre style="white-space:pre-wrap">${g.body()}</pre>
+                  <form method="post" action="approveGuide" style="display:inline">
+                    <input type="hidden" name="id" value="${g.id()}"/>
+                    <button type="submit" class="jenkins-button jenkins-button--primary">${%knowledge.approve}</button>
+                  </form>
+                  <form method="post" action="rejectGuide" style="display:inline">
+                    <input type="hidden" name="id" value="${g.id()}"/>
+                    <button type="submit" class="jenkins-button">${%knowledge.reject}</button>
+                  </form>
+                </div>
+              </j:forEach>
+            </j:otherwise>
+          </j:choose>
+          <h3>${%knowledge.packs}</h3>
+          <table class="jenkins-table jenkins-table--small" id="majordome-packs">
+            <thead>
+              <tr>
+                <th>${%knowledge.pack}</th>
+                <th>${%knowledge.version}</th>
+                <th>${%knowledge.license}</th>
+                <th>${%knowledge.guides}</th>
+                <th/>
+              </tr>
+            </thead>
+            <tbody>
+              <j:forEach var="p" items="${packs}">
+                <tr>
+                  <td>${p.title()} <span class="md-help">(${p.id()})</span></td>
+                  <td>${p.version()}</td>
+                  <td>${p.license()}</td>
+                  <td>${p.guides()}</td>
+                  <td>
+                    <form method="post" action="removePack" style="display:inline">
+                      <input type="hidden" name="id" value="${p.id()}"/>
+                      <button type="submit" class="jenkins-button jenkins-button--tertiary">${%Delete}</button>
+                    </form>
+                  </td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+          <h3>${%knowledge.catalog}</h3>
+          <table class="jenkins-table jenkins-table--small" id="majordome-catalog">
+            <tbody>
+              <j:forEach var="c" items="${it.catalogPacks}">
+                <tr>
+                  <td><strong>${c.entry().title()}</strong> <span class="md-help">(${c.entry().id()}, ${%knowledge.version} ${c.entry().version()})</span><br/>${c.entry().description()}</td>
+                  <td>
+                    <j:choose>
+                      <j:when test="${c.isCurrent()}">${%knowledge.installed}</j:when>
+                      <j:otherwise>
+                        <form method="post" action="installPack" style="display:inline">
+                          <input type="hidden" name="url" value="${c.entry().url()}"/>
+                          <input type="hidden" name="sha256" value="${c.entry().sha256()}"/>
+                          <button type="submit" class="jenkins-button jenkins-button--primary">
+                            <j:choose>
+                              <j:when test="${empty(c.installed())}">${%knowledge.install}</j:when>
+                              <j:otherwise>${%knowledge.update}</j:otherwise>
+                            </j:choose>
+                          </button>
+                        </form>
+                      </j:otherwise>
+                    </j:choose>
+                  </td>
+                </tr>
+              </j:forEach>
+            </tbody>
+          </table>
+          <p class="md-help">${%knowledge.catalogHelp}</p>
+          <form method="post" action="installPack">
+            <p>
+              <input type="text" name="url" class="jenkins-input" placeholder="https://…/pack.zip" style="width:40em"/>
+              <input type="text" name="sha256" class="jenkins-input" placeholder="SHA-256" style="width:40em"/>
+              <button type="submit" class="jenkins-button">${%knowledge.install}</button>
+            </p>
+          </form>
+          <p class="md-help">${%knowledge.help}</p>
+        </details>
+      </j:if>
+
+      <j:set var="user" value="${request2.getParameter('user')}"/>
+      <details class="md-section" id="audit" open="${user != null or broken != null ? 'open' : null}">
+        <summary>${%Audit log}</summary>
+        <j:choose>
+          <j:when test="${broken == null}">
+            <div class="jenkins-alert jenkins-alert-success" id="majordome-chain-ok">${%chain.ok}</div>
+          </j:when>
+          <j:otherwise>
+            <div class="jenkins-alert jenkins-alert-danger" id="majordome-chain-broken">${%chain.broken(broken)}</div>
+          </j:otherwise>
+        </j:choose>
+        <j:if test="${user != null}">
+          <p>${%audit.only(user)} <a href=".#audit">${%Show everyone}</a></p>
+        </j:if>
+        <table class="jenkins-table jenkins-table--small" id="majordome-audit">
+          <thead>
+            <tr>
+              <th>${%Time}</th>
+              <th>${%Event}</th>
+              <th>${%User}</th>
+              <th>${%Tool}</th>
+              <th>${%Details}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <j:forEach var="e" items="${it.audit(user)}">
+              <tr>
+                <td>${e.time()}</td>
+                <td>${e.event()}</td>
+                <td><a href="?user=${h.urlEncode(e.actor())}#audit">${e.actor()}</a></td>
+                <td><code>${e.tool()}</code></td>
+                <td>${e.detail()}</td>
+              </tr>
+            </j:forEach>
+          </tbody>
+        </table>
+      </details>
+    </l:main-panel>
+  </l:layout>
+</j:jelly>

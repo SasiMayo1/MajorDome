@@ -1,0 +1,11 @@
+<?jelly escape-by-default='true'?>
+<j:jelly xmlns:j="jelly:core" xmlns:t="/lib/hudson">
+  <t:summary icon="symbol-chatbubbles-outline plugin-ionicons-api">
+    <div id="majordome-prepared-diagnosis">
+      <strong>${%title}</strong>
+      <div style="white-space: pre-wrap; margin: 0.5rem 0">${it.text}</div>
+      <a href="${rootURL}/${it.chatUrl}">${%continue}</a>
+      <span style="opacity: 0.7"> · ${%note}</span>
+    </div>
+  </t:summary>
+</j:jelly>
