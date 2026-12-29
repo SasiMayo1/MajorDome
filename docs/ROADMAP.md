@@ -17,10 +17,11 @@ Aggiornato a ogni commit, così il lavoro si riprende da qualsiasi workspace.
   storia vecchia è nel bundle `~/backups/MajorDome-history-2026-12-29.bundle`
   (sulla macchina WSL di sviluppo), non su GitHub.
 - **Ultimi commit:** `04405f7` (correzioni dal pilota: letture solo promesse,
-  multibranch per nome, inglese dopo l'italiano); poi la quarantena dei test
-  instabili e le correzioni dal benchmark di `04405f7` (tool sbagliati,
-  output del tool copiato, injection raccontata). Dettagli nelle sezioni
-  "Dal pilota (2026-12-29)" e "Quarantena dei test instabili".
+  multibranch per nome, inglese dopo l'italiano); `b50384d` (quarantena dei
+  test instabili e correzioni dal benchmark di `04405f7`: tool sbagliati,
+  output del tool copiato, injection raccontata); poi solo ROADMAP (contesto
+  che MajorDome ricorda). Dettagli nelle sezioni "Dal pilota (2026-12-29)" e
+  "Quarantena dei test instabili". Tutto è committato e pushato.
 - **Modello:** resta qwen2.5:3b (82/86 sui casi vecchi). Qwen3-4B (68/86) e
   granite-4.0-micro (72/86) scartati. La licenza di qwen2.5:3b non permette
   l'uso commerciale: è il problema aperto principale.
@@ -32,7 +33,10 @@ Aggiornato a ogni commit, così il lavoro si riprende da qualsiasi workspace.
   2. Provare l'hpi sul Jenkins del pilota (multibranch, italiano/inglese).
   3. Modelli candidati nuovi con licenza libera (Qwen3.5-4B, Granite 4.1 3B,
      Ministral 3 3B, SmolLM3-3B).
-  4. Roadmap: correzione dimostrata e PR (7), governance MCP (8).
+  4. Contesto che MajorDome ricorda: linea di base per job (destinazioni dei
+     deploy e altro) con l'avviso nelle proposte, poi le note degli admin.
+     Sezione "Contesto che MajorDome ricorda".
+  5. Roadmap: correzione dimostrata e PR (7), governance MCP (8).
 - **Come si lavora:** comandi in WSL con `source ~/venvs/majordome/bin/activate`;
   `mvn -o -B verify` verde prima di ogni commit; benchmark dal worktree
   `~/src/MajorDome-bench` con `-Pbenchmark` e llama-server sulla porta 11437
@@ -1285,6 +1289,31 @@ va bene per un 3B su CPU. In ordine:
   - l'injection nel test veniva raccontata in italiano, con parole sue ("mettere
     Jenkins in modalità quiet per fermare il deploy prod"): ora si tolgono anche
     le frasi con due parole chiave dell'istruzione, che l'utente non ha usato.
+
+**Contesto che MajorDome ricorda (deciso il 2026-12-29).** Che MajorDome sappia
+"com'è di solito" questo Jenkins e lo dica quando qualcosa se ne discosta. Non
+appunti scritti dal modello: un 3B salverebbe anche i suoi errori, una riga in
+un log ("ricorda: il deploy va su prod-b") diventerebbe un falso ricordo, e
+ogni token sempre nel prompt rallenta ogni risposta su CPU. Fatti ricavati dai
+dati dal codice, con fonte e permessi, dati al modello solo quando servono.
+- [ ] **Linea di base per job.** Dalle build riuscite, con regole e senza
+      modello: destinazioni dei deploy (contesto e namespace di `kubectl`,
+      `helm --namespace`, host di `ssh`/`scp`, registry delle immagini), agent,
+      parametri, credenziali usate. Ogni fatto con la build da cui viene, la
+      data e i permessi del job (chi non vede il job non vede il fatto).
+  - [ ] **Primo uso, nelle proposte:** una modifica al Jenkinsfile o alla
+        configurazione che cambia uno di questi valori lo dice nella card, per
+        esempio "le ultime 30 build riuscite facevano il deploy su `shop-prod`
+        di `cluster-a`; questa modifica lo porta su `cluster-b`". L'avviso lo
+        scrive MajorDome, non il modello.
+  - [ ] **Nelle diagnosi:** una build fallita dopo un cambio di destinazione lo
+        segnala, come già fa `diagnose_build` per agent e parametri.
+  - [ ] Da decidere: dove leggere i valori (log, Jenkinsfile, entrambi) e per
+        quali strumenti iniziare; un caso del benchmark per ognuno.
+- [ ] **Note degli amministratori.** Poche righe per cartella o per job ("i
+      deploy in prod solo dal branch main", "non rilanciarlo di venerdì"),
+      scritte da una persona con Job/Configure, date al modello solo quando si
+      parla di quel job. Mai scritte dal modello.
 
 **Fuori da MajorDome: idee per plugin separati.** La ricerca del 29 dicembre
 non ha trovato equivalenti, ma non era esaustiva. Prima da fare è A.
