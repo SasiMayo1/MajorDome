@@ -104,6 +104,93 @@ class ChatServiceTest {
     }
 
     @Test
+    void anItalianReplyToAnEnglishQuestionIsTranslated() throws Exception {
+        chat("dev", new ScriptedProvider().text("Ciao! Come posso aiutarti?"), "ciao, come va?");
+        ScriptedProvider model = new ScriptedProvider()
+                .text("Posso aiutarti con i job, le build e i nodi di questo Jenkins.")
+                .text("I can help you with the jobs, builds and nodes of this Jenkins.");
+
+        TurnResult turn = chat("dev", model, "thanks, what can you do for me?");
+
+        assertEquals("I can help you with the jobs, builds and nodes of this Jenkins.", turn.reply());
+        assertTrue(model.requests().get(1).system().contains("into English"), model.requests().get(1).system());
+    }
+
+    @Test
+    void aToolsInstructionIsNotPassedOnToTheUser() {
+        assertEquals("Il job 'billing-service' non è trovato. Intendevi 'billing-service/dev'?",
+                ChatService.withoutToolInstructions("Il job 'billing-service' non è trovato. Intendevi"
+                        + " 'billing-service/dev'? Utilizza la funzione del tool di nuovo con il nome completo esatto.")
+                        .strip());
+        String maven = "Nel Jenkinsfile usa il tool Maven configurato in Gestisci Jenkins.";
+        assertEquals(maven, ChatService.withoutToolInstructions(maven));
+    }
+
+    @Test
+    void aPromiseToLookIsRecognised() {
+        java.util.Set<String> tools = java.util.Set.of("diagnose_build", "get_job");
+        // Seen in the pilot with the 3B, each reply with no tool called.
+        assertTrue(ChatService.offersToLook("Questo mi fornirà ulteriori dettagli sul perché il build #263 è fallito."
+                + " Posso farlo per te?", tools));
+        assertTrue(ChatService.offersToLook("Ti darò ulteriori dettagli sul perché è fallito.", tools));
+        assertTrue(ChatService.offersToLook("Ok, ti farò un'analisi per capire cosa è successo.", tools));
+        assertTrue(ChatService.offersToLook("Il build #263 non è riuscito. Vuoi procedere con questa operazione?", tools));
+        assertTrue(ChatService.offersToLook("Userò diagnose_build per vedere il log.", tools));
+        assertTrue(ChatService.offersToLook("Va bene, farò un'analisi del build #263 per il job billing-service/dev"
+                + " utilizzando la funzione \"diagnose_build\". Ti darò ulteriori dettagli", tools));
+        assertTrue(ChatService.offersToLook("I will check the log of build #3.", tools));
+        // An answer, or an offer of a change: the model did its part.
+        assertFalse(ChatService.offersToLook("app è fallita per un test. Vuoi che rilanci la build?", tools));
+        assertFalse(ChatService.offersToLook("La build #3 è fallita: il test LoginTest non passa.", tools));
+    }
+
+    @Test
+    void aReadThatIsOnlyPromisedIsMadeByMajorDome() throws Exception {
+        j.assertBuildStatus(hudson.model.Result.FAILURE, buildThatFails());
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("get_job", "{\"job\":\"app\"}")
+                .text("Questo mi fornirà ulteriori dettagli sul perché il build #1 del job app è fallito."
+                        + " Posso farlo per te?")
+                .text("La build #1 di app è fallita perché il comando è uscito con codice 1.");
+
+        TurnResult turn = chat("dev", model, "perché è fallita app?");
+
+        assertEquals(List.of("get_job", "diagnose_build"), turn.toolsUsed());
+        assertEquals(1, model.lastToolResults().size());
+        assertFalse(model.lastToolResults().get(0).error(), model.lastToolResults().get(0).content());
+        assertEquals("La build #1 di app è fallita perché il comando è uscito con codice 1.", turn.reply());
+    }
+
+    private hudson.model.FreeStyleBuild buildThatFails() throws Exception {
+        app.getBuildersList().add(new org.jvnet.hudson.test.FailureBuilder());
+        return app.scheduleBuild2(0).get();
+    }
+
+    @Test
+    void aMultibranchProjectNamedWithABuildIsItsBranchWithThatBuild() throws Exception {
+        org.jvnet.hudson.test.MockFolder project = j.createFolder("service");
+        FreeStyleProject dev = project.createProject(FreeStyleProject.class, "dev");
+        FreeStyleProject master = project.createProject(FreeStyleProject.class, "master");
+        j.buildAndAssertSuccess(dev);
+        j.buildAndAssertSuccess(dev);
+        j.buildAndAssertSuccess(master);
+        ScriptedProvider model = new ScriptedProvider()
+                .toolCall("get_build", "{\"job\":\"service\",\"number\":2}")
+                .text("La build #2 di service/dev è passata.");
+
+        chat("dev", model, "com'è andata service #2?");
+
+        ToolResult result = model.lastToolResults().get(0);
+        assertFalse(result.error(), result.content());
+        assertTrue(result.content().contains("service/dev"), result.content());
+        assertEquals("service/dev", as("dev", () -> io.jenkins.plugins.majordome.tools.Lookup.branchOf("service", 2)
+                .getFullName()));
+        assertEquals("service/master", as("dev", () -> io.jenkins.plugins.majordome.tools.Lookup.branchOf("service",
+                null).getFullName()));
+        assertEquals(null, as("dev", () -> io.jenkins.plugins.majordome.tools.Lookup.branchOf("service", 9)));
+    }
+
+    @Test
     void theJenkinsBasicsAreAlwaysInTheSystemPromptAndStayShort() throws Exception {
         ScriptedProvider model = new ScriptedProvider().text("Prego!");
         chat("dev", model, "grazie mille");

@@ -949,7 +949,14 @@ Per noi l'unica strada per provare con modelli veri, perché non avremo una API 
              (credenziali, quiet down, script, log di sistema, validazione) e
              anche "perché è fallita" in breve, l'avvio di una build e il
              rifiuto per mancanza di permessi. Scartato.
-           - granite-4.0-micro: in corso.
+           - **granite-4.0-micro: 72/86, mediana 71,2 s**, anche lui quattro
+             volte più lento. Fallisce la lista dei job che falliscono in
+             inglese, "ultima build" senza job, e i casi admin (perché è
+             fallita, sicurezza dei plugin, modifica della Pipeline, script).
+             Scartato.
+           - Nessuno dei due sostituisce qwen2.5:3b: si provano i candidati
+             nuovi qui sotto (Qwen3.5-4B, Granite 4.1 3B, Ministral 3 3B,
+             SmolLM3-3B), poi resta la strada dell'addestramento.
    - [ ] Dataset: qualche centinaio di conversazioni con i *nostri* tool,
          generate da una Jenkins di test con job finti (nessun dato reale)
    - [ ] Addestramento LoRA/QLoRA su GPU gratuita (Colab o Kaggle, es. Unsloth);
@@ -1034,7 +1041,7 @@ Cercato: modelli piccoli con licenza libera per il tool calling, velocità di
 llama.cpp su CPU, prompt injection dai log, cosa lamentano oggi gli utenti di
 Jenkins. In ordine di utilità:
 - [ ] **Modelli candidati con licenza libera, nuovi:** oltre a Qwen3-4B-Instruct-2507
-      e granite-4.0-micro (benchmark in corso), da provare **Qwen3.5-4B**
+      (68/86) e granite-4.0-micro (72/86), entrambi scartati, da provare **Qwen3.5-4B**
       (Apache 2.0, tool calling nativo, citato come il migliore della taglia),
       **Granite 4.1 3B** (Apache 2.0, addestrato per il tool calling),
       **Ministral 3 3B** (Apache 2.0) e **SmolLM3-3B** (Apache 2.0). Stesso
@@ -1206,6 +1213,26 @@ va bene per un 3B su CPU. In ordine:
        e a essere registrato. Alla scadenza un avviso, e la proposta di uscita
        quando torna stabile. Prima va definito come ignorare il test senza
        cambiare il codice, partendo da JUnit.
+
+**Dal pilota (2026-12-29).** Una chat vera su un progetto multibranch:
+- [x] **Promessa senza lettura.** Il 3B scriveva "farò un'analisi del build
+      #263 usando diagnose_build. Ti darò ulteriori dettagli", senza chiamare il
+      tool; tolta la frase col nome del tool, restava "Ti darò ulteriori
+      dettagli", a ogni "vai". Ora una risposta che promette o offre una lettura
+      (o nomina un tool che non ha chiamato) è sostituita dalla lettura stessa,
+      con job e build presi da domanda, risposta precedente e promessa.
+- [x] **Progetto multibranch per nome.** "progetto #263" dava "non trovato" e il
+      modello girava all'utente l'istruzione per lui ("utilizza la funzione del
+      tool di nuovo"). Ora in lettura si prende il branch che ha quella build
+      (senza numero, quello costruito per ultimo) e lo si nomina; le istruzioni
+      dei tool rimaste nella risposta vengono tolte.
+- [x] **Inglese dopo l'italiano.** Si rispondeva in italiano: "build" contava
+      come parola italiana, servivano due parole riconosciute, e la traduzione di
+      riserva andava solo verso l'italiano. Ora "build" e i nomi dei job non
+      contano, in un messaggio corto basta una parola, e si traduce anche verso
+      l'inglese.
+  - [ ] Un caso del benchmark a più turni (italiano, poi inglese) quando il
+        benchmark saprà fare conversazioni.
 
 **Fuori da MajorDome: idee per plugin separati.** La ricerca del 29 dicembre
 non ha trovato equivalenti, ma non era esaustiva. Prima da fare è A.

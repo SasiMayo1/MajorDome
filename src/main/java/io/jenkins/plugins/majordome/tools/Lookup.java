@@ -47,6 +47,33 @@ public final class Lookup {
     }
 
     /**
+     * The branch meant when {@code name} is a multibranch project or a folder rather than a job ("billing-service
+     * #263" for {@code billing-service/dev}): of its jobs the user can read, the one with build {@code number}, or
+     * with no number the one built last; the most recent start wins when several have it. Null when {@code name}
+     * is not a visible folder or none of its jobs fits.
+     */
+    @CheckForNull
+    public static Job<?, ?> branchOf(String name, @CheckForNull Integer number) {
+        Item item = Jenkins.get().getItemByFullName(name.replaceAll("^/+|/+$", ""));
+        if (!(item instanceof ItemGroup<?> group) || item instanceof Job) {
+            return null;
+        }
+        Job<?, ?> best = null;
+        long bestStart = Long.MIN_VALUE;
+        for (Item child : group.getItems()) {
+            if (!(child instanceof Job<?, ?> job) || !job.hasPermission(Item.READ)) {
+                continue;
+            }
+            Run<?, ?> run = number == null ? job.getLastCompletedBuild() : job.getBuildByNumber(number);
+            if (run != null && run.getStartTimeInMillis() > bestStart) {
+                best = job;
+                bestStart = run.getStartTimeInMillis();
+            }
+        }
+        return best;
+    }
+
+    /**
      * The one visible job that {@code wanted} obviously means, or null. Tried in order, and the first
      * kind of match that has any candidate decides (more than one candidate there means "ambiguous"):
      * the same full name ignoring case; the same last path segment ignoring case (a folder missing, or

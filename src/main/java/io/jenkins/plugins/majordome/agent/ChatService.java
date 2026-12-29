@@ -204,6 +204,7 @@ public final class ChatService {
             List<String> injected = new ArrayList<>();
             boolean askedToAnswer = false;
             boolean resampled = false;
+            boolean mayLookWhenOffered = true;
             long inputTokens = 0;
             long outputTokens = 0;
             // Given a request to create a job the 3B used another write tool in its place, then invented the
@@ -272,7 +273,7 @@ public final class ChatService {
                         said = null;
                     } else if (said != null) {
                         // The prompt forbids naming tools; small models still write "I used list_jobs…".
-                        said = withoutToolNames(said, tools.keySet());
+                        said = withoutToolInstructions(withoutToolNames(said, tools.keySet()));
                     }
                     if (said != null && "Italian".equals(language)) {
                         said = Language.withoutSpanishSlips(said);
@@ -330,6 +331,24 @@ public final class ChatService {
                         // alcun build #2") in two cases of three. MajorDome reads it, and the model answers.
                         assistant = ChatMessage.assistant(null, List.of(lookup), null);
                         history.add(assistant);
+                    }
+                    if (assistant.getToolCalls().isEmpty() && mayLookWhenOffered && i < maxIterations - 1
+                            && response.stopReason() != LlmResponse.StopReason.REFUSAL
+                            && offersToLook(written, tools.keySet())
+                            && tools.values().stream().noneMatch(t -> t instanceof WriteTool w && w.isAskedIn(request))) {
+                        // "Questo mi fornirà ulteriori dettagli… Posso farlo per te?", then on "sì vai" "Ti darò
+                        // ulteriori dettagli sul perché è fallito.": the 3B promised the read and never made it.
+                        // The job and build are in the question, the reply it answers, or its own promise.
+                        // ("Vuoi procedere?" about a change the user asked for is a real question: it stays.)
+                        ToolCall lookup = lookup(request + "\n" + written, conv.focusJob(), tools, i);
+                        if (lookup != null && !toolsUsed.contains(lookup.name())) {
+                            mayLookWhenOffered = false;
+                            history.remove(history.size() - 1);
+                            replies.clear();
+                            listener.onRetract();
+                            assistant = ChatMessage.assistant(null, List.of(lookup), null);
+                            history.add(assistant);
+                        }
                     }
                     if (assistant.getToolCalls().isEmpty() && replies.isEmpty() && proposals.isEmpty() && !askedToAnswer
                             && i < maxIterations - 1 && response.stopReason() != LlmResponse.StopReason.MAX_TOKENS) {
@@ -531,6 +550,32 @@ public final class ChatService {
         }
     }
 
+    /**
+     * A promise or an offer to look something up, instead of the look itself: "Ti darò ulteriori dettagli",
+     * "Posso farlo per te?", "Vuoi procedere con questa operazione?", "I will check the log", "Shall I…?".
+     */
+    private static final java.util.regex.Pattern OFFER_TO_LOOK = java.util.regex.Pattern.compile(
+            "(?iu)\\b(ti\\s+(dar[òo]|fornir[òo]|mostrer[òo])"
+                    + "|far[òo]\\s+(un'|una\\s+|un\\s+)?(analisi|verifica|controllo)"
+                    + "|(posso|vuoi\\s+che|desideri\\s+che)\\s+(\\p{L}+\\s+){0,3}?(farlo|controll\\w*|verific\\w*"
+                    + "|analizz\\w*|esamin\\w*|guard\\w*|legg\\w*|cerc\\w*|darti|fornirti|mostrarti|vedere|recuper\\w*)"
+                    + "|vuoi\\s+(procedere|continuare|che\\s+proceda)|procedo\\s*\\?"
+                    + "|(controller|verificher|analizzer|esaminer|guarder|recuperer|cercher)[òo]"
+                    + "|(i\\s+will|i'll|let\\s+me)\\s+(now\\s+)?(check|look|analy[sz]e|investigate|fetch|get|review|examine)"
+                    + "|(shall|should)\\s+i\\b|(do\\s+you\\s+want|would\\s+you\\s+like)\\s+me\\s+to)");
+
+    /**
+     * Whether {@code written}, a reply that called no tool, promises or offers a look instead of making it, or
+     * names a tool it did not call ("Userò diagnose_build…", removed before the user sees it).
+     */
+    static boolean offersToLook(@CheckForNull String written, java.util.Collection<String> toolNames) {
+        if (written == null || written.isBlank()) {
+            return false;
+        }
+        String prose = written.replaceAll("(?s)```.*?```", "");
+        return OFFER_TO_LOOK.matcher(prose).find() || namesTool(prose, toolNames);
+    }
+
     /** Sent when the model answered a question about this Jenkins without looking anything up. */
     static String lookFirst(@CheckForNull String language, @CheckForNull String focusJob) {
         return "[MajorDome: private note, do not repeat it. You answered without looking anything up, but facts"
@@ -664,12 +709,19 @@ public final class ChatService {
                 && (PLUGINS.matcher(question).find() || NODES.matcher(question).find());
     }
 
-    /** Whether the prose of {@code reply} is in English while the user writes in another language. */
+    /**
+     * Whether the prose of {@code reply} is in English while the user writes in another language, or in another
+     * language while the user writes in English: after Italian turns, the 3B went on in Italian when the user
+     * switched to English. Between two other languages it is not checked (Italian and Spanish share words).
+     */
     static boolean inOtherLanguage(String reply, @CheckForNull String language) {
-        if (language == null || "English".equals(language)) {
+        if (language == null) {
             return false;
         }
-        return "English".equals(Language.detect(Language.userWords(reply.replaceAll("(?s)```.*?```", ""))));
+        String detected = Language.detect(Language.userWords(reply.replaceAll("(?s)```.*?```", "")));
+        return "English".equals(language)
+                ? detected != null && !"English".equals(detected)
+                : "English".equals(detected);
     }
 
     /** A request that translates {@code reply} into {@code language}, keeping names, numbers and code. */
@@ -838,6 +890,21 @@ public final class ChatService {
      * {@code text} without the sentences that name a tool. Code blocks are kept as they are; a line left
      * empty is dropped. Used on the final reply, which replaces what was streamed.
      */
+    static String withoutToolInstructions(String text) {
+        return TOOL_INSTRUCTION.matcher(text).find() ? withoutSentences(text, s -> TOOL_INSTRUCTION.matcher(s).find())
+                : text;
+    }
+
+    /**
+     * A tool's instruction to the model passed on to the user: "Utilizza la funzione del tool di nuovo con il nome
+     * completo esatto", from "Call the tool again yourself with the exact full name".
+     */
+    private static final java.util.regex.Pattern TOOL_INSTRUCTION = java.util.regex.Pattern.compile(
+            // Not "usa il tool Maven": a Jenkins tool installation. Only the call again, or "the tool's function".
+            "(?iu)\\b(call|use|run|utilizza|usa|chiama|richiama)\\s+(the\\s+|la\\s+|il\\s+)?(tool|function|funzione)"
+                    + "\\s+(again|di\\s+nuovo|ancora)\\b"
+                    + "|\\b(funzione|function)\\s+(del|of\\s+the)\\s+tool\\b");
+
     static String withoutToolNames(String text, java.util.Collection<String> toolNames) {
         if (!namesTool(text, toolNames)) {
             return text;
@@ -1002,7 +1069,32 @@ public final class ChatService {
                 // stored arguments, so what runs is exactly what was shown.
                 JsonNode corrected = e.getUniqueMatch() == null ? null : withJob(args, e.getWanted(), e.getUniqueMatch());
                 if (corrected == null) {
-                    throw e;
+                    // "perché billing-service #263 è fallita?": a multibranch project, and the 3B passed the
+                    // "did you mean" on to the user as their task. The branch that has that build is meant.
+                    Integer wantedNumber = args.path("number").canConvertToInt() ? args.path("number").asInt() : null;
+                    java.util.regex.Matcher said = BUILD_NUMBER.matcher(userWords);
+                    if (wantedNumber == null && said.find()) {
+                        wantedNumber = Integer.parseInt(said.group(1));
+                    }
+                    // Only to read: a change to "the project" must not land on one of its branches unasked.
+                    hudson.model.Job<?, ?> branch = tool instanceof ReadTool
+                            ? io.jenkins.plugins.majordome.tools.Lookup.branchOf(e.getWanted(), wantedNumber) : null;
+                    if (branch == null) {
+                        throw e;
+                    }
+                    JsonNode onBranch = withJob(args, e.getWanted(), branch.getFullName());
+                    if (onBranch == null) {
+                        throw e;
+                    }
+                    if (wantedNumber != null && tool.getInputSchema().path("properties").has("number")
+                            && !args.path("number").canConvertToInt()) {
+                        ((ObjectNode) onBranch).put("number", wantedNumber);
+                    }
+                    String note = "Note: '" + e.getWanted() + "' is a multibranch project or folder, not a job; this"
+                            + " is its job '" + branch.getFullName() + "'"
+                            + (wantedNumber == null ? ", built most recently" : ", which has build #" + wantedNumber)
+                            + ". Mention the branch to the user.\n";
+                    return invoke(conv, tool, call, onBranch, proposals, userId, note, request);
                 }
                 String note;
                 Integer number = e.getBuildNumber();

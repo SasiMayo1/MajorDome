@@ -18,15 +18,25 @@ public final class Language {
             "Italian", Set.of("il", "lo", "la", "gli", "le", "di", "da", "che", "è", "non", "per", "una", "un", "uno",
                     "della", "del", "dei", "delle", "nel", "nella", "sono", "con", "questa", "questo", "quale",
                     "quali", "ultima", "ultimo", "perché", "anche", "ho", "hai", "mi", "fai", "come", "cosa", "ci",
-                    "sul", "sulla", "al", "alla", "puoi", "fallita", "fallito", "build", "errore", "significa", "spieghi",
+                    "sul", "sulla", "al", "alla", "puoi", "fallita", "fallito", "errore", "significa", "spieghi",
                     "spiega", "dimmi", "aiutami", "perchè", "questi", "queste", "va", "bene", "così", "dentro",
                     "uso", "devo", "mio", "mia",
                     // Short questions about a job: "Perché demo-fail fallisce?" had one word above.
                     "fallisce", "falliscono", "falliti", "fallite", "rotto", "rotta", "funziona", "andata",
-                    "andato", "successo", "lenta", "lento", "bloccata", "bloccato"),
+                    "andato", "successo", "lenta", "lento", "bloccata", "bloccato",
+                    // Short replies and requests: "sì vai", "grazie", "spiegami".
+                    "sì", "si", "vai", "procedi", "grazie", "ciao", "allora", "adesso", "ora", "qui", "dove",
+                    "quando", "chi", "quanto", "quanti", "quante", "spiegami", "mostrami", "controlla", "guarda",
+                    "dammi", "tutti", "tutte", "ancora", "sempre", "poi", "ma", "nessun", "nessuna", "sto", "sei",
+                    "stata", "stato", "fatto", "fare", "motivo"),
+            // No "a": Italian has it too ("vai a vedere"). No "fail" or "error": they are in job names.
             "English", Set.of("the", "is", "was", "and", "of", "to", "that", "this", "it", "for", "with", "are",
                     "has", "have", "you", "do", "does", "why", "which", "what", "how", "last", "since", "please",
-                    "can", "my", "me", "did", "failing", "failed", "a", "an", "start", "show"),
+                    "can", "my", "me", "did", "failing", "failed", "an", "start", "show",
+                    "explain", "tell", "give", "there", "any", "not", "where", "when", "who", "will", "would",
+                    "could", "should", "be", "on", "at", "from", "about", "all", "yes", "thanks", "hello", "go",
+                    "get", "let", "been", "were", "doesn", "didn", "isn", "wasn", "don", "its", "after", "before",
+                    "now", "still", "again", "into", "our", "your", "we", "reason", "broke", "happened", "wrong"),
             "Spanish", Set.of("el", "los", "las", "de", "que", "es", "no", "por", "una", "un", "con", "esta", "este", "qué", "cuál", "último", "última", "ha", "puedes", "del"),
             "French", Set.of("le", "les", "la", "de", "des", "que", "est", "ne", "pas", "pour", "une", "un", "avec",
                     "cette", "ce", "pourquoi", "quel", "quelle", "dernier", "dernière", "du", "peux"),
@@ -172,14 +182,20 @@ public final class Language {
 
     /**
      * The language of {@code text} (e.g. "Italian"), or null when no language clearly wins. "build"
-     * counts for Italian on purpose: Italian users write it as an Italian noun ("questa build").
+     * counts for no language: Italians write it too ("questa build"), and "build app" is English. Names
+     * (release-start, team/app, #3, v1.2) count for no language. Two words decide; in a message of a few
+     * words, one word decides when no other language has any ("explain this", "sì vai").
      */
+    /** Up to this many words, one word of a single language is enough. */
+    private static final int SHORT_MESSAGE_WORDS = 4;
+
     @CheckForNull
     public static String detect(String text) {
         String best = null;
         int bestScore = 0;
         int second = 0;
-        String[] words = text.toLowerCase(Locale.ROOT).split("[^\\p{L}]+");
+        String[] words = text.toLowerCase(Locale.ROOT).replaceAll("\\S*(\\p{L}[-_/.]\\p{L}|\\d|#)\\S*", " ").strip()
+                .split("[^\\p{L}]+");
         for (Map.Entry<String, Set<String>> lang : STOPWORDS.entrySet()) {
             int score = 0;
             for (String w : words) {
@@ -195,6 +211,11 @@ public final class Language {
                 second = score;
             }
         }
-        return bestScore >= 2 && bestScore > second ? best : null;
+        int count = 0;
+        for (String w : words) {
+            count += w.isEmpty() ? 0 : 1;
+        }
+        boolean shortAndClear = count <= SHORT_MESSAGE_WORDS && bestScore == 1 && second == 0;
+        return bestScore >= 2 && bestScore > second || shortAndClear ? best : null;
     }
 }

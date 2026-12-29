@@ -65,8 +65,22 @@ class LanguageTest {
     }
 
     @Test
+    void englishAfterItalianIsRecognised() {
+        // Asked in the pilot after Italian turns: each stayed Italian.
+        assertEquals("English", Language.detect("explain this error"));
+        assertEquals("English", Language.detect("why build 263 failed?"));
+        assertEquals("English", Language.detect("show build 263 of billing-service/dev"));
+        assertEquals("English", Language.detect("tell me the reason"));
+        assertEquals("English", Language.detect("yes go"));
+        assertEquals("English", Language.detect("What went wrong with release-start?"));
+        assertEquals("Italian", Language.detect("sì vai"));
+        assertEquals("Italian", Language.detect("dimmi il motivo per cui è fallita"));
+        assertEquals("Italian", Language.detect("vai a vedere il log"));
+    }
+
+    @Test
     void noGuessWithoutEvidence() {
         assertNull(Language.detect("ok"));
         assertNull(Language.detect("demo-fail #3"));
-    }
+        assertNull(Language.detect("release-start #3"), "a job name is no word of a language");    }
 }
