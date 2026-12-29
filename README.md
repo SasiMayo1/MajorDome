@@ -1,20 +1,57 @@
 # MajorDome
 
-An AI assistant inside Jenkins that can **read and act**: diagnose failed builds, find jobs,
-explain test failures, start or abort builds and, for administrators, inspect the system and manage
-nodes. It works for regular users and administrators alike, always:
+**An AI assistant inside Jenkins that runs on your own machine, without a GPU.** Ask it why a build failed,
+which tests broke and since when, what changed since the last green build, which jobs use a credential or a
+host; it reads Jenkins for you and answers in your language. It can also propose changes (start or abort a
+build, edit a Pipeline, take a node offline, put a flaky test in quarantine), which run only when you confirm
+them.
 
-- **with the user's own Jenkins permissions.** Every tool runs as the signed-in user, and tools the
-  user cannot use are not even offered to the model;
-- **with human confirmation for every change.** The model can only *propose* a change; it runs
-  when the user clicks **Confirm**, after permissions are checked again;
-- **with an audit trail.** Proposals, confirmations and executions go to a tamper-evident log
-  (`$JENKINS_HOME/majordome/audit.jsonl`, hash-chained).
+![Asking MajorDome why a build failed](docs/images/diagnose.gif)
+
+<sub>Sped up 3×: in real time this answer took about a minute, with qwen2.5:3b on a laptop CPU. The jobs are a demo.</sub>
+
+- **Nothing leaves your network.** One click installs a local model engine (llama.cpp's `llama-server`,
+  static, any Linux on amd64 or arm64) and a 3B model on a node you choose, CPU only. Claude or any
+  OpenAI-compatible endpoint work too, if you prefer.
+- **Your Jenkins permissions, nothing more.** Every tool runs as the signed-in user; tools the user cannot
+  use are not even offered to the model.
+- **Nothing changes without you.** The model can only *propose*; a change runs when you click **Confirm**,
+  after the permissions are checked again. Risky changes can wait for a second administrator, and many can
+  be undone from the chat.
+- **Text written by others is data, not orders.** Logs, test reports and commit messages are cleaned of
+  hidden text, and a reply that passes on an instruction found in them is caught and flagged.
+- **Measured, not guessed.** Every change to the prompt, the tools or the model is run against a
+  [benchmark](docs/BENCHMARK.md) of real questions on a real Jenkins: the recommended 3B model passes
+  **82 of 86** tool-calling cases, on a CPU, with a median of about 20 seconds per turn.
+- **An audit trail.** Proposals, confirmations and executions go to a hash-chained log
+  (`$JENKINS_HOME/majordome/audit.jsonl`).
+
+![A change proposed in the chat, waiting for confirmation](docs/images/proposal.png)
 
 Chats survive restarts: each user's transcript is saved in `$JENKINS_HOME/majordome/conversations/`.
 The model's own context is not saved, so after a restart it starts fresh. *New conversation* deletes the file.
 
-> Status: early development. Phase 1 (features for developers and operators) is complete; phase 2 (administrators) is in progress. See [docs/ROADMAP.md](docs/ROADMAP.md).
+## Quick start
+
+1. Download `majordome.hpi` from the [latest release](https://github.com/SasiMayo1/MajorDome/releases/latest)
+   and install it: *Manage Jenkins → Plugins → Advanced settings → Deploy plugin*, then restart Jenkins.
+2. *Manage Jenkins → MajorDome → Local model*: pick a Linux node (an agent is best) and click **Install**. The
+   page recommends the model that fits the machine's memory and shows its license.
+3. Open the chat with the button at the bottom right of any page, or at `/majordome`, and ask
+   "why did my last build fail?".
+
+Users other than administrators need the **MajorDome/Use** permission. The full setup, with Configuration as
+Code, is in [Setup](#setup) and [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+> **Models and licenses.** The recommended `qwen2.5:3b` is under the Qwen Research License: **not for
+> commercial use**. For a company, `qwen2.5:7b` (Apache 2.0, in the same list) is allowed but slower (73 of 86
+> cases, 2.5 times as long), or use a model of your own through an OpenAI-compatible endpoint. Models with a
+> permissive license are being benchmarked: see the [roadmap](docs/ROADMAP.md).
+
+> **Status:** version 0.1, a personal project in active development, tried out on a real Jenkins with
+> multibranch Pipelines; feedback and issues are welcome. What is done and what comes next: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+![How the jobs are doing: failing jobs, flaky tests, tests in quarantine, slower builds](docs/images/health.png)
 
 ## Model providers
 
@@ -28,7 +65,8 @@ API keys are stored as *Secret text* credentials.
 **Local model, no API key.** *Manage Jenkins → MajorDome → Local model* → **Install** puts a local model
 engine with a model from a list we test with our benchmark (`qwen2.5:3b`, `llama3.2:3b`, `qwen2.5:7b`) on a
 Linux node of your choice, and switches MajorDome to it, with one click and only when an administrator asks.
-The page shows the machine's memory, recommends the largest model that fits, and shows each model's license.
+The page shows the machine's memory, recommends a 3B that fits (the 7B is offered, not recommended: it did
+worse on the benchmark and is 2.5 times slower), and shows each model's license.
 The model never runs inside the Jenkins JVM.
 
 - choose an **agent** (recommended: while a model answers it takes every CPU core, which on the controller

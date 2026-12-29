@@ -20,8 +20,15 @@ Aggiornato a ogni commit, così il lavoro si riprende da qualsiasi workspace.
   multibranch per nome, inglese dopo l'italiano); `b50384d` (quarantena dei
   test instabili e correzioni dal benchmark di `04405f7`: tool sbagliati,
   output del tool copiato, injection raccontata); poi solo ROADMAP (contesto
-  che MajorDome ricorda). Dettagli nelle sezioni "Dal pilota (2026-12-29)" e
-  "Quarantena dei test instabili". Tutto è committato e pushato.
+  che MajorDome ricorda); poi il README con GIF e screenshot in
+  `docs/images/`, presi da un Jenkins demo con job finti (payments-service,
+  checkout-e2e, inventory-api…), mai dati del pilota. Dettagli nelle sezioni
+  "Dal pilota (2026-12-29)" e "Quarantena dei test instabili". Tutto è
+  committato e pushato.
+- **Bug aperto dal pilota (azioni):** `create_job` ha creato una Pipeline con
+  lo script vuoto; alla richiesta successiva ("deve fare echo …") il modello
+  non ha proposto `update_pipeline_script`, ha detto di non avere i permessi e
+  ha riproposto `create_job` per il job già esistente. Da correggere subito.
 - **Modello:** resta qwen2.5:3b (82/86 sui casi vecchi). Qwen3-4B (68/86) e
   granite-4.0-micro (72/86) scartati. La licenza di qwen2.5:3b non permette
   l'uso commerciale: è il problema aperto principale.
