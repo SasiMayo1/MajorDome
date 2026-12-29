@@ -62,11 +62,11 @@ public class ManagedLlama {
      * and a "-compat" one for CPUs without its instructions ({@link LlamaOnNode#variant}).
      */
     static final Map<String, String> SHA256 = Map.of(
-            "amd64", "ad5965e5f86d4a662db280f0f660a57280b135670221b3ac536b36deefd66249",
-            "amd64-avx", "823494cdfd87cb401feb60472b7d295e2508a2799a411472c7bb3cd0cdcf90d3",
-            "amd64-compat", "f6e2b93950756e578506992481063034e35974048f59762a8b0c0eaca8617ae9",
-            "arm64", "f483d0dd92cf089359795a4f05de91e6cc8bc38d09b969627736c6fd206256a9",
-            "arm64-compat", "e7f422731f609376098a827f0bb9f68a467aa305128a4ce23b8514e4cb7e2280");
+            "amd64", "925c79264537c409218438f340bf69d4b752ddb0ac45b377fd777535a449e149",
+            "amd64-avx", "2b8c4d11a14e39571b9baad25ebaea0f739de23a049736ed4483978fc9395bd9",
+            "amd64-compat", "c9073a0d9974290df1a950994c3b39a75045138e096fc2cecfb181a6cf4a447a",
+            "arm64", "e92e5393c941030059b85fbce2e79f13a407982cb3b3906a87375b797cba726c",
+            "arm64-compat", "028f4455737ed19a4323770c48c525a90d24e168a4aa41ff61aa65f40f2e70c7");
 
     /** Where it goes, under the node's root directory: a cache, which backups can leave out. */
     static final String DIR = "caches/majordome-llama";
