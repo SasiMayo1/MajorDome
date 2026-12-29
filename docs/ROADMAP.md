@@ -35,6 +35,11 @@ Aggiornato a ogni commit, così il lavoro si riprende da qualsiasi workspace.
   accetta uno script vuoto; `create_job` proposto diventa il job di cui si
   parla; il testo "Ho preparato questa modifica…" senza proposta viene tolto.
   Tool list e prompt invariati: niente benchmark necessario per questo.
+  Da provare sul pilota con l'hpi nuovo (le azioni: crea pipeline, poi
+  "deve fare echo …").
+- **Demo per le immagini del README:** script in `tools/demo/` (vedi il suo
+  README): Jenkins demo su 127.0.0.1 con job finti, Playwright, GIF con ffmpeg.
+  Demo spento a fine sessione (2026-12-29).
 - **Modello:** resta qwen2.5:3b (82/86 sui casi vecchi). Qwen3-4B (68/86) e
   granite-4.0-micro (72/86) scartati. La licenza di qwen2.5:3b non permette
   l'uso commerciale: è il problema aperto principale.

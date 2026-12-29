@@ -1,0 +1,20 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<io.jenkins.plugins.majordome.MajorDomeConfiguration plugin="majordome@0.1.0-SNAPSHOT">
+  <enabled>true</enabled>
+  <provider class="io.jenkins.plugins.majordome.llm.OpenAiCompatibleProvider">
+    <baseUrl>http://127.0.0.1:11437/v1</baseUrl>
+    <model>qwen2.5-3b</model>
+    <maxTokens>8192</maxTokens>
+    <timeoutSeconds>600</timeoutSeconds>
+    <stream>true</stream>
+  </provider>
+  <embeddingModel>granite-embedding-278m</embeddingModel>
+  <maxToolIterations>10</maxToolIterations>
+  <proposalTtlMinutes>10</proposalTtlMinutes>
+  <allowBuildLogs>true</allowBuildLogs>
+  <showFloatingWidget>true</showFloatingWidget>
+  <monthlyTokenBudget>0</monthlyTokenBudget>
+  <inputCostPerMillionTokens>0.0</inputCostPerMillionTokens>
+  <outputCostPerMillionTokens>0.0</outputCostPerMillionTokens>
+  <toolPolicies/>
+</io.jenkins.plugins.majordome.MajorDomeConfiguration>
