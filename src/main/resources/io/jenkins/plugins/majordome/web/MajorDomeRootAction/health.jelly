@@ -105,6 +105,32 @@
         </j:otherwise>
       </j:choose>
 
+      <j:set var="quarantine" value="${h.quarantine}"/>
+      <j:if test="${!quarantine.isEmpty()}">
+        <h2>${%quarantine.title}</h2>
+        <table class="jenkins-table jenkins-table--small" id="majordome-health-quarantine">
+          <thead><tr><th>${%Job}</th><th>${%Test}</th><th>${%quarantine.owner}</th><th>${%quarantine.until}</th><th>${%quarantine.state}</th></tr></thead>
+          <tbody>
+            <j:forEach var="q" items="${quarantine}">
+              <tr>
+                <td><a href="${rootURL}/${q.url()}">${q.job()}</a></td>
+                <td><code>${q.test()}</code><j:if test="${!q.reason().isEmpty()}"><br/><small>${q.reason()}</small></j:if></td>
+                <td>${q.owner()}</td>
+                <td>${q.until()}</td>
+                <td>
+                  <j:choose>
+                    <j:when test="${q.state() == 'stable'}"><strong>${%quarantine.stable}</strong></j:when>
+                    <j:when test="${q.state() == 'expired'}"><strong>${%quarantine.expired}</strong></j:when>
+                    <j:otherwise>${%quarantine.active}</j:otherwise>
+                  </j:choose>
+                </td>
+              </tr>
+            </j:forEach>
+          </tbody>
+        </table>
+        <p style="opacity: 0.75">${%quarantine.help}</p>
+      </j:if>
+
       <h2>${%slower.title}</h2>
       <j:choose>
         <j:when test="${h.slower.isEmpty()}"><p>${%slower.none}</p></j:when>

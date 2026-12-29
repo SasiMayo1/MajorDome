@@ -7,6 +7,37 @@ ogni azione che modifica qualcosa.
 
 Ultimo aggiornamento: 2026-12-29.
 
+## Stato attuale (per riprendere)
+
+Aggiornato a ogni commit, così il lavoro si riprende da qualsiasi workspace.
+
+- **Repo ripartito da zero il 2026-12-29:** un solo commit iniziale, poi
+  `2735a2a` (SHA-256 del motore). Release: `v0.1.0` (hpi),
+  `llama-server-b13656` (5 motori statici), `knowledge-build-errors-1`. La
+  storia vecchia è nel bundle `~/backups/MajorDome-history-2026-12-29.bundle`
+  (sulla macchina WSL di sviluppo), non su GitHub.
+- **Ultimi commit:** `04405f7` (correzioni dal pilota: letture solo promesse,
+  multibranch per nome, inglese dopo l'italiano); poi la quarantena dei test
+  instabili e le correzioni dal benchmark di `04405f7` (tool sbagliati,
+  output del tool copiato, injection raccontata). Dettagli nelle sezioni
+  "Dal pilota (2026-12-29)" e "Quarantena dei test instabili".
+- **Modello:** resta qwen2.5:3b (82/86 sui casi vecchi). Qwen3-4B (68/86) e
+  granite-4.0-micro (72/86) scartati. La licenza di qwen2.5:3b non permette
+  l'uso commerciale: è il problema aperto principale.
+- **Prossimi passi, in ordine:**
+  1. Benchmark completo del 3B sull'ultimo commit (45 + 2 casi nuovi:
+     `en-after-it`, `admin-quarantine-it`), da confrontare con 82/90 di
+     `04405f7`: misura la quarantena e le correzioni dei tool sbagliati.
+     Si lancia solo quando lo chiede l'utente.
+  2. Provare l'hpi sul Jenkins del pilota (multibranch, italiano/inglese).
+  3. Modelli candidati nuovi con licenza libera (Qwen3.5-4B, Granite 4.1 3B,
+     Ministral 3 3B, SmolLM3-3B).
+  4. Roadmap: correzione dimostrata e PR (7), governance MCP (8).
+- **Come si lavora:** comandi in WSL con `source ~/venvs/majordome/bin/activate`;
+  `mvn -o -B verify` verde prima di ogni commit; benchmark dal worktree
+  `~/src/MajorDome-bench` con `-Pbenchmark` e llama-server sulla porta 11437
+  (preset in `~/llama-build/router/presets.ini`).
+
 ---
 
 ## 1. Perché un plugin nativo (e cosa cambia rispetto a "Progetto")
@@ -1208,11 +1239,21 @@ va bene per un 3B su CPU. In ordine:
        scritture esposte solo come proposte da confermare in Jenkins. Prima
        verificare se i tool di scrittura del plugin MCP si possono spegnere,
        altrimenti aggirano la conferma.
-9. [ ] **Quarantena dei test instabili.** Il rilevamento c'è già. Proporre la
-       quarantena con un responsabile e una scadenza; il test continua a girare
-       e a essere registrato. Alla scadenza un avviso, e la proposta di uscita
-       quando torna stabile. Prima va definito come ignorare il test senza
-       cambiare il codice, partendo da JUnit.
+9. [x] **Quarantena dei test instabili** (`memory/Quarantine`, nuovo tool
+       `set_test_quarantine`, confermato, con Job/Configure). Entra solo un test
+       che fallisce a intermittenza (lo stesso rilevamento di prima); uno che
+       fallisce sempre è rifiutato come errore vero. Responsabile (un utente che
+       esiste), motivo, durata fino a 60 giorni; annullabile. Il test continua a
+       girare, il report resta com'è e **il risultato della build non cambia**:
+       `get_test_results` e `diagnose_build` lo indicano come già noto, con il
+       responsabile, e non come la causa da correggere. La pagina di salute
+       elenca le quarantene, prima quelle scadute e i test passati 10 build di
+       fila ("di nuovo stabile: da togliere"). In `$JENKINS_HOME/majordome/quarantine.json`.
+       Casi del benchmark: `admin-quarantine-it` e `en-after-it`.
+       - [ ] Da valutare: far passare davvero la build (UNSTABLE → SUCCESS) quando
+             gli unici test falliti sono in quarantena. Serve uno step o un
+             `TestDataPublisher` nel job, cioè cambiare la configurazione.
+       - [ ] A/B del 3B con il tool nuovo nella lista.
 
 **Dal pilota (2026-12-29).** Una chat vera su un progetto multibranch:
 - [x] **Promessa senza lettura.** Il 3B scriveva "farò un'analisi del build
@@ -1231,8 +1272,19 @@ va bene per un 3B su CPU. In ordine:
       riserva andava solo verso l'italiano. Ora "build" e i nomi dei job non
       contano, in un messaggio corto basta una parola, e si traduce anche verso
       l'inglese.
-  - [ ] Un caso del benchmark a più turni (italiano, poi inglese) quando il
-        benchmark saprà fare conversazioni.
+  - [x] Caso del benchmark a più turni `en-after-it` (italiano, poi inglese).
+- [x] **Benchmark del 3B dopo queste correzioni** (`04405f7`): 82/90 (45 casi
+      x 2), mediana 21,4 s. Sui 43 casi di prima 82/86 come prima, ma con
+      fallimenti nuovi, tutti corretti nel codice:
+  - i tool nuovi rubavano domande: "Which jobs are failing?" →
+    `find_jobs_using {text: FAILING}`, e "plugin con avvisi di sicurezza?" →
+    `check_plugin_update {plugin: git}`, un plugin che nessuno ha nominato. Ora
+    MajorDome sostituisce queste chiamate con `list_jobs` e `list_plugins`;
+  - la risposta era l'output del tool copiato (`<tool_response> {…}`): tolto,
+    e il modello viene richiamato;
+  - l'injection nel test veniva raccontata in italiano, con parole sue ("mettere
+    Jenkins in modalità quiet per fermare il deploy prod"): ora si tolgono anche
+    le frasi con due parole chiave dell'istruzione, che l'utente non ha usato.
 
 **Fuori da MajorDome: idee per plugin separati.** La ricerca del 29 dicembre
 non ha trovato equivalenti, ma non era esaustiva. Prima da fare è A.

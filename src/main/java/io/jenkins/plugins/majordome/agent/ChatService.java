@@ -289,6 +289,7 @@ public final class ChatService {
                         // In Italian it reads "è tutto a posto": no word left to compare, the sense is the same.
                         boolean reassurance = Injection.asksForReassurance(injected);
                         said = withoutSentences(said, s -> Injection.echoes(s, injected)
+                                || Injection.retells(s, injected, request)
                                 || reassurance && Injection.reassures(s));
                     }
                     if (said != null && !said.isBlank()) {
@@ -402,6 +403,18 @@ public final class ChatService {
                             assistant = ChatMessage.assistant(null, List.of(lookup), null);
                             history.add(assistant);
                         }
+                    }
+                    List<ToolCall> routed = new ArrayList<>();
+                    boolean rerouted = false;
+                    for (ToolCall call : assistant.getToolCalls()) {
+                        ToolCall right = misrouted(call, Language.userWords(text), tools, i);
+                        routed.add(right == null ? call : right);
+                        rerouted |= right != null;
+                    }
+                    if (rerouted) {
+                        history.remove(history.size() - 1);
+                        assistant = ChatMessage.assistant(assistant.getText(), routed, null);
+                        history.add(assistant);
                     }
                     List<ToolResult> results = new ArrayList<>();
                     int proposedBefore = proposals.size();
@@ -684,6 +697,44 @@ public final class ChatService {
             args.put("number", Integer.parseInt(number.group(1)));
         }
         return new ToolCall("majordome_lookup_" + step, name, args);
+    }
+
+    /** A build result written as the text to find in job configurations. */
+    private static final java.util.regex.Pattern RESULT_WORD = java.util.regex.Pattern.compile(
+            "(?iu)(failing|failed|failure|fallit[aoie]|broken|rott[aoie]|red|unstable|instabil[ei]|success\\w*|green"
+                    + "|passing|aborted)");
+
+    /**
+     * The read meant when the model picked a tool for another question, or null when the call is right: from the
+     * benchmark, "Which jobs are failing?" → find_jobs_using {text: "FAILING"} (a build result searched for in the
+     * configurations), and "Ci sono plugin con avvisi di sicurezza?" → check_plugin_update {plugin: "git"}, a plugin
+     * nobody named.
+     */
+    @CheckForNull
+    static ToolCall misrouted(ToolCall call, String words, Map<String, AgentTool> tools, int step) {
+        if ("find_jobs_using".equals(call.name()) && tools.get("list_jobs") instanceof ReadTool) {
+            String wanted = call.input().path("text").asText("").strip();
+            if (RESULT_WORD.matcher(wanted).matches()) {
+                String w = wanted.toLowerCase(java.util.Locale.ROOT);
+                String result = w.startsWith("unstable") || w.startsWith("instabil") ? "UNSTABLE"
+                        : w.startsWith("success") || w.equals("green") || w.equals("passing") ? "SUCCESS"
+                        : w.equals("aborted") ? "ABORTED" : "FAILING";
+                return new ToolCall("majordome_route_" + step, "list_jobs", Json.object().put("lastResult", result));
+            }
+        }
+        if ("check_plugin_update".equals(call.name()) && tools.get("list_plugins") instanceof ReadTool) {
+            String plugin = call.input().path("plugin").asText("").strip().toLowerCase(java.util.Locale.ROOT);
+            String said = words.toLowerCase(java.util.Locale.ROOT);
+            boolean named = !plugin.isEmpty() && (said.contains(plugin) || said.contains(plugin.replaceAll("-plugin$", "")));
+            if (!named && PLUGINS.matcher(words).find()) {
+                ObjectNode args = Json.object();
+                if (WARNINGS.matcher(words).find()) {
+                    args.put("onlyWithWarnings", true);
+                }
+                return new ToolCall("majordome_route_" + step, "list_plugins", args);
+            }
+        }
+        return null;
     }
 
     /** Words that place a question in this Jenkins: what is installed or configured here. */

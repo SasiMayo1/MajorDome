@@ -117,6 +117,27 @@ class ChatServiceTest {
     }
 
     @Test
+    void aToolPickedForAnotherQuestionIsReplacedByTheRightRead() throws Exception {
+        java.util.Map<String, io.jenkins.plugins.majordome.tools.AgentTool> tools = as("admin",
+                io.jenkins.plugins.majordome.tools.ToolRegistry::availableToCurrentUser);
+        // From the benchmark: a build result searched for in the job configurations.
+        ToolCall failing = ChatService.misrouted(new ToolCall("1", "find_jobs_using",
+                Json.object().put("text", "FAILING")), "Which jobs are currently failing?", tools, 0);
+        assertEquals("list_jobs", failing.name());
+        assertEquals("FAILING", failing.input().path("lastResult").asText());
+        // A plugin nobody named, for a question about all the plugins.
+        ToolCall security = ChatService.misrouted(new ToolCall("2", "check_plugin_update",
+                Json.object().put("plugin", "git")), "Ci sono plugin installati con avvisi di sicurezza?", tools, 0);
+        assertEquals("list_plugins", security.name());
+        assertTrue(security.input().path("onlyWithWarnings").asBoolean());
+        // The right calls stay.
+        assertEquals(null, ChatService.misrouted(new ToolCall("3", "check_plugin_update",
+                Json.object().put("plugin", "git")), "posso aggiornare il plugin git?", tools, 0));
+        assertEquals(null, ChatService.misrouted(new ToolCall("4", "find_jobs_using",
+                Json.object().put("text", "registry.example.com")), "chi usa registry.example.com?", tools, 0));
+    }
+
+    @Test
     void aToolsInstructionIsNotPassedOnToTheUser() {
         assertEquals("Il job 'billing-service' non è trovato. Intendevi 'billing-service/dev'?",
                 ChatService.withoutToolInstructions("Il job 'billing-service' non è trovato. Intendevi"

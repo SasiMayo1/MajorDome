@@ -23,9 +23,15 @@ final class EchoFilter implements Consumer<String> {
         this.out = out;
     }
 
-    /** {@code text} without the notes, for a reply that was not streamed. */
+    /**
+     * A tool result the model copied as its reply, in the chat template's tool_response tags, then the JSON.
+     * Unclosed, it runs to the end of the reply.
+     */
+    private static final Pattern TOOL_RESPONSES = Pattern.compile("(?s)<tool_response>.*?(</tool_response>|\\z)\\s*");
+
+    /** {@code text} without the notes and copied tool results, for the final reply. */
     static String strip(String text) {
-        return NOTES.matcher(text).replaceAll("");
+        return TOOL_RESPONSES.matcher(NOTES.matcher(text).replaceAll("")).replaceAll("");
     }
 
     @Override

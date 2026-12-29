@@ -48,6 +48,41 @@ public final class JobHealth {
     /** A job whose last successful build took much longer than the ones before it. */
     public record Slower(String job, String url, long lastMinutes, long usualMinutes) {}
 
+    /** A test in quarantine. {@code state}: "active", "expired", or "stable" (passing again: to take out). */
+    public record Quarantined(String job, String url, String test, String owner, String reason, String until,
+            String state) {}
+
+    /**
+     * The tests in quarantine of the jobs the user may read, ended ones and tests stable again first: the two
+     * that ask for a decision.
+     */
+    public List<Quarantined> getQuarantine() {
+        List<Quarantined> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (var e : io.jenkins.plugins.majordome.memory.Quarantine.get().all(
+                io.jenkins.plugins.majordome.memory.FailureMemory::canRead)) {
+            if (out.size() >= MAX_QUARANTINED) {
+                break;
+            }
+            Job<?, ?> job = Jenkins.get().getItemByFullName(e.job(), Job.class);
+            if (job == null) {
+                continue;
+            }
+            Run<?, ?> last = job.getLastCompletedBuild();
+            int passing = io.jenkins.plugins.majordome.tools.builtin.QuarantineNotes.passingInARow(
+                    last == null ? null : last.getAction(hudson.tasks.junit.TestResultAction.class), e.test());
+            String state = passing >= io.jenkins.plugins.majordome.tools.builtin.QuarantineNotes.STABLE_AFTER
+                    ? "stable" : e.isExpired(now) ? "expired" : "active";
+            out.add(new Quarantined(e.job(), job.getUrl(), e.test(), e.owner(), e.reason(),
+                    java.time.Instant.ofEpochMilli(e.until()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                            .toString(), state));
+        }
+        out.sort(Comparator.comparing(q -> "active".equals(q.state())));
+        return out;
+    }
+
+    static final int MAX_QUARANTINED = 50;
+
     private final List<Failing> failing = new ArrayList<>();
     private final List<Unreliable> unreliable = new ArrayList<>();
     private final List<Flaky> flaky = new ArrayList<>();

@@ -26,6 +26,14 @@ class EchoFilterTest {
     }
 
     @Test
+    void aToolResultCopiedAsTheReplyIsDropped() {
+        // admin-find-jobs-it in the benchmark: the whole reply was the tool result, unclosed.
+        assertEquals("", EchoFilter.strip("<tool_response>\n{\"text\":\"registry.example.com\",\"jobs\":[]}"));
+        assertEquals("Lo usa pipe-deploy.",
+                EchoFilter.strip("<tool_response>{\"jobs\":[]}</tool_response>\nLo usa pipe-deploy."));
+    }
+
+    @Test
     void leavesOrdinaryTextAlone() {
         for (String text : List.of("Ma certo", "MajorDome is ready", "[link](x)", "M", "a [MajorDome:x] b")) {
             assertEquals(text, streamed(text.split("(?<=.)", -1)), text);

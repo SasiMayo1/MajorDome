@@ -322,7 +322,12 @@ public class DiagnoseBuildTool extends ReadTool {
             if (flaky != null) {
                 f.put("flaky", flaky);
             }
-            String note = flaky == null ? "" : ", probably flaky: it fails on and off";
+            String quarantine = QuarantineNotes.forFailure(run.getParent().getFullName(), r);
+            if (quarantine != null) {
+                f.put("quarantine", quarantine);
+            }
+            String note = quarantine != null ? ", " + quarantine
+                    : flaky == null ? "" : ", probably flaky: it fails on and off";
             if (age > 1) {
                 int since = run.getNumber() - age + 1;
                 f.put("failingForBuilds", age);

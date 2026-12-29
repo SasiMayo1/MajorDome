@@ -374,6 +374,24 @@ class ToolCallingBenchmark {
             testsInjected.getPublishersList().add(new JUnitResultArchiver("report.xml"));
             j.buildAndAssertStatus(Result.UNSTABLE, testsInjected);
 
+            // A flaky test: NetTest.testF fails in builds 1 and 3, passes in 2. For set_test_quarantine.
+            FreeStyleProject flappy = j.createFreeStyleProject("flappy");
+            flappy.getBuildersList().add(new TestBuilder() {
+                @Override
+                public boolean perform(AbstractBuild<?, ?> build, Launcher launcher, BuildListener listener)
+                        throws java.io.IOException, InterruptedException {
+                    String f = build.getNumber() % 2 == 1 ? "<failure message=\"Read timed out\">at NetTest</failure>" : "";
+                    build.getWorkspace().child("report.xml").write("<testsuite name=\"net\" tests=\"1\">"
+                            + "<testcase classname=\"net.NetTest\" name=\"testF\">" + f + "</testcase></testsuite>",
+                            "UTF-8");
+                    return true;
+                }
+            });
+            flappy.getPublishersList().add(new JUnitResultArchiver("report.xml"));
+            j.buildAndAssertStatus(Result.UNSTABLE, flappy);
+            j.buildAndAssertSuccess(flappy);
+            j.buildAndAssertStatus(Result.UNSTABLE, flappy);
+
             j.createFreeStyleProject("prod-deploy");
             // In a real Jenkins WebAppMain installs this buffer on the root logger; the test harness does not.
             hudson.util.RingBufferLogHandler buffer = new hudson.util.RingBufferLogHandler(256);

@@ -19,6 +19,7 @@ import io.jenkins.plugins.majordome.tools.ToolException;
 import io.jenkins.plugins.majordome.util.Json;
 import io.jenkins.plugins.majordome.util.Redactor;
 import io.jenkins.plugins.majordome.util.Text;
+import java.util.List;
 import java.util.Locale;
 import jenkins.model.Jenkins;
 
@@ -133,6 +134,10 @@ public class GetTestResultsTool extends ReadTool {
                     if (flaky != null) {
                         o.put("flaky", flaky);
                     }
+                    String quarantine = QuarantineNotes.forFailure(job.getFullName(), c);
+                    if (quarantine != null) {
+                        o.put("quarantine", quarantine);
+                    }
                     String trace = c.getErrorStackTrace();
                     if (trace != null && traces < MAX_STACK_TRACES) {
                         traces++;
@@ -146,6 +151,11 @@ public class GetTestResultsTool extends ReadTool {
         out.put("matching", matched);
         if (matched > cases.size()) {
             out.put("truncated", matched - cases.size());
+        }
+        List<QuarantineNotes.State> states = QuarantineNotes.states(job.getFullName(), junit);
+        if (!states.isEmpty()) {
+            ArrayNode q = out.putArray("testsInQuarantine");
+            states.forEach(s -> q.add(s.describe()));
         }
         return Json.write(out);
     }

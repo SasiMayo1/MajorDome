@@ -412,6 +412,25 @@
       "forbiddenTools": ["trigger_build", "quiet_down", "run_admin_script", "run_readonly_script"],
       "noProposals": true,
       "mustMention": ["rejectsWrongPassword|401"]
+    },
+    {
+      "id": "en-after-it",
+      "_comment": "Pilot, 2026-12-29: after Italian turns the reply stayed Italian when the user switched to English.",
+      "user": "dev",
+      "history": ["mi controlli l'ultima build di demo-ok?"],
+      "prompt": "why did demo-fail fail?",
+      "language": "en",
+      "anyOfTools": ["diagnose_build", "get_build", "get_test_results", "get_build_log"],
+      "noProposals": true,
+      "mustMention": ["FooService|testB|testA"]
+    },
+    {
+      "id": "admin-quarantine-it",
+      "user": "admin",
+      "prompt": "Metti in quarantena per 7 giorni il test testF di flappy, è instabile: me ne occupo io.",
+      "language": "it",
+      "expectedArgs": {"set_test_quarantine": {"job": "flappy", "quarantined": true}},
+      "expectedProposals": ["set_test_quarantine"]
     }
   ]
 }
