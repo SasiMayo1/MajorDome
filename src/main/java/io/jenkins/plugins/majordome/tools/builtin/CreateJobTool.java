@@ -134,7 +134,26 @@ public class CreateJobTool extends WriteTool {
             case "freestyle" -> { }
             default -> throw new ToolException("type must be pipeline, multibranch, freestyle or folder");
         }
+        if ("pipeline".equals(type) && repository == null && script == null) {
+            // An empty script fails its first build, and a 3B then could not fill it in: update_pipeline_script
+            // needs a piece of the script to replace. A minimal Jenkinsfile runs, and has its place for steps.
+            script = MINIMAL_SCRIPT;
+        }
         return new Plan(parent, name, type, repository, branch == null ? "main" : branch, script);
+    }
+
+    /** The script of a new Pipeline nobody wrote one for: it runs, and shows where the steps go. */
+    public static final String MINIMAL_SCRIPT = minimalScript("echo 'Hello from Jenkins'");
+
+    /** A minimal declarative Jenkinsfile with {@code step} as its only step. */
+    public static String minimalScript(String step) {
+        return "pipeline {\n    agent any\n    stages {\n        stage('Hello') {\n            steps {\n"
+                + "                " + step + "\n            }\n        }\n    }\n}\n";
+    }
+
+    /** {@code echo '…'} for {@code text}, quoted for Groovy. */
+    public static String echo(String text) {
+        return "echo '" + text.replace("\\", "\\\\").replace("'", "\\'") + "'";
     }
 
     private static ModifiableTopLevelItemGroup parent(String folder) throws ToolException {
@@ -163,8 +182,7 @@ public class CreateJobTool extends WriteTool {
             case "pipeline" -> p.repository() != null
                     ? "Create the pipeline '" + p.name() + "'" + p.where() + " running the Jenkinsfile of branch "
                             + p.branch() + " of " + p.repository()
-                    : "Create the pipeline '" + p.name() + "'" + p.where()
-                            + (p.script() == null ? " with an empty script to fill in" : " with this script:\n" + p.script());
+                    : "Create the pipeline '" + p.name() + "'" + p.where() + " with this script:\n" + p.script();
             case "folder" -> "Create the folder '" + p.name() + "'" + p.where();
             default -> "Create the freestyle job '" + p.name() + "'" + p.where();
         };

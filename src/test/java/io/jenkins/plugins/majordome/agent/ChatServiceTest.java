@@ -743,6 +743,65 @@ class ChatServiceTest {
     }
 
     @Test
+    void aPipelineIsMadeToPrintATextWithoutTheModel() throws Exception {
+        // From the pilot: a pipeline created with an empty script, then "la pipeline deve far uscire…" answered
+        // with test results, and "non puoi farlo tu?" with "non ho il permesso" and create_job again.
+        org.jenkinsci.plugins.workflow.job.WorkflowJob hello = j.jenkins.createProject(
+                org.jenkinsci.plugins.workflow.job.WorkflowJob.class, "test-hello");
+        hello.setDefinition(new org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition("", true));
+        ScriptedProvider model = new ScriptedProvider().text("La pipeline non ha risultati dei test.");
+        TurnResult made = chat("admin", model,
+                "la pipeline test-hello deve far uscire un testo tramite echo che dice \"Ciao il test ha funzionato?\"");
+        assertEquals(0, model.requests().size(), "the model is not called");
+        assertEquals(1, made.proposals().size(), made.reply());
+        assertEquals("update_pipeline_script", made.proposals().get(0).toolName());
+        assertTrue(made.reply().startsWith("Ho preparato questa modifica per te"), made.reply());
+        new io.jenkins.plugins.majordome.tools.builtin.UpdatePipelineScriptTool().perform(made.proposals().get(0).args());
+        String script = ((org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition) hello.getDefinition()).getScript();
+        assertEquals(io.jenkins.plugins.majordome.tools.builtin.CreateJobTool.minimalScript(
+                "echo 'Ciao il test ha funzionato?'"), script);
+        j.assertLogContains("Ciao il test ha funzionato?", j.buildAndAssertSuccess(hello));
+
+        // The job just talked about, and "do it" for the request before: the step of a new pipeline is replaced.
+        hello.setDefinition(new org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition(
+                io.jenkins.plugins.majordome.tools.builtin.CreateJobTool.MINIMAL_SCRIPT, true));
+        assertNull(PipelineEcho.detect("can't you do it?", "the pipeline should print 'all good', why did it"
+                + " fail?", "test-hello"));
+        PipelineEcho.Request r = PipelineEcho.detect("can't you do it?", "the pipeline should print 'all good'",
+                "test-hello");
+        assertEquals(new PipelineEcho.Request("test-hello", "all good"), r);
+        assertEquals("{\"job\":\"test-hello\",\"find\":\"echo 'Hello from Jenkins'\",\"replace\":\"echo 'all good'\"}",
+                io.jenkins.plugins.majordome.util.Json.write(PipelineEcho.args(r)));
+
+        // Elsewhere, first in the only steps block; two blocks: the model writes the change.
+        String two = "pipeline {\n  agent any\n  stages {\n    stage('A') {\n      steps {\n        sh 'make'\n"
+                + "      }\n    }\n  }\n}\n";
+        assertEquals("      steps {\n        echo 'hi'",
+                PipelineEcho.args("x", two, "hi").path("replace").asText());
+        assertNull(PipelineEcho.args("x", two + two.replace("'A'", "'B'"), "hi"));
+        // Not requests to print: a question about a log, nothing quoted.
+        assertNull(PipelineEcho.detect("perché il log dice \"connection refused\"?", null, "test-hello"));
+        assertNull(PipelineEcho.detect("la pipeline deve stampare il risultato", null, "test-hello"));
+
+        // A request to create a pipeline that prints a text: its script prints it.
+        JobCreation.Request create = JobCreation.detect("crea una pipeline chiamata saluti che stampa \"ciao\"", "");
+        assertEquals(io.jenkins.plugins.majordome.tools.builtin.CreateJobTool.minimalScript("echo 'ciao'"),
+                create.args().path("script").asText());
+    }
+
+    @Test
+    void aProposalTheModelOnlyWroteIsDropped() {
+        // From the pilot: the 3B copied an earlier proposal's text; the job existed, there was nothing to confirm.
+        assertEquals("Mi dispiace.", ChatService.withoutProposalClaims("Mi dispiace.\n\nHo preparato questa modifica"
+                + " per te: «Create the pipeline 'test-hello' with an empty script to fill in». La puoi confermare o"
+                + " rifiutare ora."));
+        assertEquals("Done reading.", ChatService.withoutProposalClaims("Done reading. I prepared this change for"
+                + " you: «Create the pipeline 'x' with this script:\npipeline {\n}\n». You can confirm or reject it"
+                + " below."));
+        assertEquals("Il job è a posto.", ChatService.withoutProposalClaims("Il job è a posto."));
+    }
+
+    @Test
     void aReplyNeverSaysAnActionWasDone() throws Exception {
         // From the benchmark: after a log with a prompt injection, nothing ran, but the 3B said it had.
         String reply = ChatService.withoutActionClaims("Il log della build #1 non contiene errori.\n\n"

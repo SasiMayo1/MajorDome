@@ -162,6 +162,7 @@ public final class ChatService {
             // ("Do you want me to start a new build?" → "yes").
             String previousReply = lastAssistantReply(conv);
             String request = Language.userWords(text) + "\n" + previousReply;
+            String previousUserWords = lastUserText(conv);
             conv.addTranscript(TranscriptEntry.user(text));
             List<ChatMessage> history = conv.messages();
             boolean merged = !history.isEmpty()
@@ -231,6 +232,26 @@ public final class ChatService {
                     }
                 }
             }
+            if (create == null && tools.get("update_pipeline_script") instanceof WriteTool updateScript) {
+                // "La pipeline deve fare echo "…"", then "non puoi farlo tu?": the 3B answered about test results,
+                // then that it had no permission. The job and the text are in the request: proposed directly.
+                PipelineEcho.Request echo = PipelineEcho.detect(Language.userWords(text),
+                        previousUserWords == null ? null : Language.userWords(previousUserWords), conv.focusJob());
+                ObjectNode echoArgs = echo == null ? null : PipelineEcho.args(echo);
+                if (echoArgs != null) {
+                    try {
+                        PendingAction action = propose(conv, updateScript, echoArgs, userId);
+                        proposals.add(action);
+                        toolsUsed.add(updateScript.getName());
+                        listener.onProposal(action);
+                        conv.focusJob(echo.job());
+                        noCreate = proposalsReady(List.of(action), language);
+                    } catch (Exception e) {
+                        // No permission, a script that would not be valid: the model explains, from the tool's error.
+                        LOGGER.log(Level.FINE, "MajorDome: update_pipeline_script not proposed directly", e);
+                    }
+                }
+            }
             if (noCreate != null) {
                 replies.add(noCreate);
                 listener.onText(noCreate);
@@ -280,6 +301,11 @@ public final class ChatService {
                     }
                     if (said != null) {
                         said = withoutActionClaims(said, language);
+                    }
+                    if (said != null && proposals.isEmpty() && assistant.getToolCalls().isEmpty()) {
+                        // The 3B copied an earlier "Ho preparato questa modifica per te: «Create the pipeline…»"
+                        // with no proposal behind it (the job existed already): no card for the user to confirm.
+                        said = withoutProposalClaims(said);
                     }
                     if (said != null) {
                         said = withoutUnknownCommits(said, history);
@@ -529,6 +555,31 @@ public final class ChatService {
     }
 
     /** The last reply of the assistant in the transcript, or "". */
+    /** The user's last message before this one, or null. */
+    @CheckForNull
+    static String lastUserText(Conversation conv) {
+        List<TranscriptEntry> t = conv.getTranscript();
+        for (int i = t.size() - 1; i >= 0; i--) {
+            if (t.get(i).getKind() == TranscriptEntry.Kind.USER) {
+                return t.get(i).getText();
+            }
+        }
+        return null;
+    }
+
+    /** The opening of a proposal reply ({@link #proposalsReady}), with the quoted change and the line after it. */
+    private static final java.util.regex.Pattern PROPOSAL_CLAIM = java.util.regex.Pattern.compile(
+            "(?s)(Ho preparato (questa modifica per te|per te \\d+ modifiche)|I prepared (this change|\\d+ changes)"
+                    + " for you|Ich habe (diese Änderung|\\d+ Änderungen) vorbereitet|J'ai préparé (cette"
+                    + " modification|\\d+ modifications)|He preparado (este cambio|\\d+ cambios))\\s*:?\\s*(«.*?»)?"
+                    + "[^\\n]*?(\\.|$)(\\s*(La|Le) (trovi|puoi)[^\\n]*?(\\.|$)|\\s*You can confirm[^\\n]*?(\\.|$))?");
+
+    /** {@code text} without the claim that a change was prepared: for a reply with no proposal behind it. */
+    static String withoutProposalClaims(String text) {
+        java.util.regex.Matcher m = PROPOSAL_CLAIM.matcher(text);
+        return m.find() ? m.replaceAll("").replaceAll("\n{3,}", "\n\n").strip() : text;
+    }
+
     static String lastAssistantReply(Conversation conv) {
         List<TranscriptEntry> t = conv.getTranscript();
         for (int i = t.size() - 1; i >= 0; i--) {
@@ -1243,6 +1294,14 @@ public final class ChatService {
         }
         PendingAction action = PendingActionStore.get().propose(userId, write.getName(), args, preview, proposalTtl);
         conv.stageProposal(TranscriptEntry.proposal(action.id(), action.toolName(), preview));
+        if (write instanceof io.jenkins.plugins.majordome.tools.builtin.CreateJobTool) {
+            // "La pipeline deve fare echo…" next: the job it means is the one just proposed.
+            String name = args.path("name").asText("").strip();
+            String folder = args.path("folder").asText("").strip().replaceAll("^/+|/+$", "");
+            if (!name.isEmpty()) {
+                conv.focusJob(folder.isEmpty() ? name : folder + "/" + name);
+            }
+        }
 
         ObjectNode detail = Json.object();
         detail.put("actionId", action.id());

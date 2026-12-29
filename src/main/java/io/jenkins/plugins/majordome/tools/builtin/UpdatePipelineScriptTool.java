@@ -101,9 +101,21 @@ public class UpdatePipelineScriptTool extends WriteTool {
         if (!(job.getDefinition() instanceof CpsFlowDefinition definition)) {
             throw new ToolException("'" + job.getFullName() + "' has no script written in Jenkins to change");
         }
-        String after = ScriptEdit.apply(definition.getScript(), args, "the script of '" + job.getFullName() + "'",
-                "get_job_config");
-        ScriptEdit.requireValid(after);
+        String after;
+        if (definition.getScript().isBlank()) {
+            // Nothing to find in an empty script (created so before MajorDome wrote one): the new code is all of it.
+            after = args.path("replace").asText("");
+            if (after.isBlank()) {
+                throw new ToolException("The script of '" + job.getFullName() + "' is empty: 'replace' must be the"
+                        + " whole new Jenkinsfile");
+            }
+        } else {
+            after = ScriptEdit.apply(definition.getScript(), args, "the script of '" + job.getFullName() + "'",
+                    "get_job_config");
+        }
+        if (!after.isBlank()) { // undoing the change above empties the script again
+            ScriptEdit.requireValid(after);
+        }
         return new Change(job, definition, after);
     }
 

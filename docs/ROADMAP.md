@@ -25,10 +25,16 @@ Aggiornato a ogni commit, così il lavoro si riprende da qualsiasi workspace.
   checkout-e2e, inventory-api…), mai dati del pilota. Dettagli nelle sezioni
   "Dal pilota (2026-12-29)" e "Quarantena dei test instabili". Tutto è
   committato e pushato.
-- **Bug aperto dal pilota (azioni):** `create_job` ha creato una Pipeline con
-  lo script vuoto; alla richiesta successiva ("deve fare echo …") il modello
-  non ha proposto `update_pipeline_script`, ha detto di non avere i permessi e
-  ha riproposto `create_job` per il job già esistente. Da correggere subito.
+- **Bug dal pilota (azioni), corretto nell'ultimo commit:** `create_job`
+  creava una Pipeline con lo script vuoto; a "deve fare echo …" il 3B parlava
+  dei test, a "non puoi farlo tu?" diceva di non avere i permessi e copiava il
+  testo della proposta di `create_job` senza una card dietro. Ora: script
+  minimo che gira (con il testo da stampare, se la richiesta lo cita);
+  `PipelineEcho` legge "fai stampare "X"" (anche "fallo tu" dopo) e propone
+  `update_pipeline_script` senza chiamare il modello; `update_pipeline_script`
+  accetta uno script vuoto; `create_job` proposto diventa il job di cui si
+  parla; il testo "Ho preparato questa modifica…" senza proposta viene tolto.
+  Tool list e prompt invariati: niente benchmark necessario per questo.
 - **Modello:** resta qwen2.5:3b (82/86 sui casi vecchi). Qwen3-4B (68/86) e
   granite-4.0-micro (72/86) scartati. La licenza di qwen2.5:3b non permette
   l'uso commerciale: è il problema aperto principale.

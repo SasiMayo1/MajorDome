@@ -43,8 +43,11 @@ final class JobCreation {
 
     private static final Pattern URL = Pattern.compile("(https?://|git@|ssh://)\\S+");
 
-    /** A request to create a job: type (multibranch, pipeline, freestyle, folder or any), name and URL if given. */
-    record Request(String type, @CheckForNull String name, @CheckForNull String url) {
+    /**
+     * A request to create a job: type (multibranch, pipeline, freestyle, folder or any), name and URL if given,
+     * and the text a pipeline is to print ("che stampa "ciao"").
+     */
+    record Request(String type, @CheckForNull String name, @CheckForNull String url, @CheckForNull String echo) {
 
         /** Whether the job can be proposed as it is: a name, a type, and the repository of a multibranch. */
         boolean complete() {
@@ -63,6 +66,10 @@ final class JobCreation {
             args.put("type", type);
             if (url != null) {
                 args.put("repository", url);
+            } else if (echo != null && "pipeline".equals(type)) {
+                // "crea la pipeline hello che stampa \"ciao\"": its script prints it
+                args.put("script", io.jenkins.plugins.majordome.tools.builtin.CreateJobTool.minimalScript(
+                        io.jenkins.plugins.majordome.tools.builtin.CreateJobTool.echo(echo)));
             }
             return args;
         }
@@ -106,7 +113,7 @@ final class JobCreation {
         String name = n.find() ? n.group(1) : null;
         Matcher u = URL.matcher(words);
         String url = u.find() ? TRAILING.matcher(u.group()).replaceAll("") : null;
-        return new Request(type, name, url);
+        return new Request(type, name, url, PipelineEcho.textToPrint(URL.matcher(words).replaceAll(" ")));
     }
 
     /** Punctuation after a URL in a sentence ("…/app.git."), not part of it. */

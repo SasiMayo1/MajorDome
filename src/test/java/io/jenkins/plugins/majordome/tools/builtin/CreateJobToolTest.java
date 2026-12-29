@@ -108,6 +108,19 @@ class CreateJobToolTest {
     }
 
     @Test
+    void aPipelineWithoutAScriptGetsOneThatRuns() throws Exception {
+        // Seen in the pilot: "with an empty script to fill in", and then the script was never written.
+        String args = "{\"name\":\"hello\",\"type\":\"pipeline\"}";
+        assertEquals("Create the pipeline 'hello' with this script:\n" + CreateJobTool.MINIMAL_SCRIPT,
+                as("dev", () -> tool.preview(Json.parse(args))));
+        create(args);
+        WorkflowJob hello = j.jenkins.getItemByFullName("hello", WorkflowJob.class);
+        assertEquals(CreateJobTool.MINIMAL_SCRIPT, ((CpsFlowDefinition) hello.getDefinition()).getScript());
+        j.assertLogContains("Hello from Jenkins", j.buildAndAssertSuccess(hello));
+        assertEquals("echo 'it\\'s \\\\ ok'", CreateJobTool.echo("it's \\ ok"));
+    }
+
+    @Test
     void onlyWhoMayCreateJobsCreatesThem() throws Exception {
         assertThrows(org.springframework.security.access.AccessDeniedException.class,
                 () -> as("viewer", () -> tool.preview(Json.parse("{\"name\":\"x\",\"type\":\"freestyle\"}"))));
