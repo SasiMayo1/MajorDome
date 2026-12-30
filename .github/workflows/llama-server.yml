@@ -40,7 +40,7 @@ jobs:
             docker run --rm -v "$PWD:/x:ro" "$image" sh -c '/x/llama-server-*/llama-server --version'
           done
           rm -r llama-server-*/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: llama-server-${{ matrix.runner }}-${{ matrix.variant || 'fast' }}
           path: out/*
