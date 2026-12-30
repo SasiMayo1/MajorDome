@@ -25,7 +25,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build
         run: |
           tag="$(echo "$GITHUB_REF_NAME" | sed -E 's/^llama-server-(b[0-9]+).*$/\1/')"
